@@ -21,7 +21,7 @@ import numpy as np
 import httpx
 
 BASE_URL = "http://127.0.0.1:8000"
-MODEL_ID = "d05861de-1757-454f-a2c4-45acd92512bb"
+MODEL_ID = "8f1f0a56-5068-4386-a36f-2f83f4e8d968"
 
 
 def create_blank_test_image() -> bytes:

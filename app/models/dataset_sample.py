@@ -28,15 +28,28 @@ class DatasetSample(BaseModel):
     height: int = 0
     duration: float = 0.0  # seconds
     label: str
+    recognition_type: str = "ALPHABET"  # ALPHABET, WORD, PHRASE, OTHER
+    sign_meaning: str = ""
+    spoken_text: str = ""
+    description: str = ""
     language: str = "ISL"
     notes: str = ""
     status: str = "VALID"  # VALID, REVIEW_REQUIRED, INVALID
     split: str = Field("TRAIN", pattern="^(TRAIN|VALIDATION|TEST)$")
-    handedness: str | None = None  # e.g. "Right", "Left", "Auto"
+    handedness: str | None = None  # e.g. "Right", "Left", "Auto" (physical corrected handedness)
+    handedness_info: dict[str, str | None] | None = None  # {"raw": "Left", "corrected": "Right"}
     hand_detection_confidence: float | None = None
     hand_bbox: list[float] | None = None  # [ymin, xmin, ymax, xmax] normalized
-    landmarks: list[dict[str, float]] | None = None  # 21 MediaPipe 3D coordinates (x, y, z)
-    preprocessing_version: str = "hand_landmark_v1"
+    hand_crop_url: str | None = None
+    hand_crop_dimensions: dict[str, int] | None = None  # {"width": 224, "height": 224}
+    landmarks: list[dict[str, float]] | None = None  # 21 MediaPipe raw 3D coordinates (x, y, z)
+    landmarks_normalized: list[dict[str, float]] | None = None  # 21 canonical normalized (x, y, z)
+    pattern_features: dict | None = None  # finger_angles, extension_features, bending, distances, geometry
+    feature_vector: list[float] | None = None  # 122-D landmark_pattern_v1 vector
+    temporal_landmarks: list[dict] | None = None  # Deduplicated temporal landmark sequence for VIDEO signs
+    preprocessing_version: str = "landmark_pattern_v1"
+    pattern_version: str = "landmark_pattern_v1"
+    pattern_status: str = "VALID"  # VALID, MISSING, INVALID
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

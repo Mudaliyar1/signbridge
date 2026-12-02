@@ -43,18 +43,18 @@
     </div>
 </div>
 {% else %}
-<div class="card bg-surface border-secondary border-opacity-25">
+<div class="card bg-surface border-secondary border-opacity-25 shadow-sm">
     <div class="table-responsive">
         <table class="table table-dark table-hover align-middle m-0">
             <thead class="border-bottom border-secondary border-opacity-25 text-secondary small text-uppercase">
                 <tr>
-                    <th class="ps-4">Sign Label</th>
-                    <th>Language</th>
+                    <th class="ps-4">Sign Label &amp; Meaning</th>
+                    <th>Speech Output</th>
                     <th>Type</th>
                     <th>Category</th>
                     <th>Images</th>
                     <th>Videos</th>
-                    <th>Total Samples</th>
+                    <th>Total</th>
                     <th class="text-end pe-4">Actions</th>
                 </tr>
             </thead>
@@ -62,15 +62,27 @@
                 {% for c in classes %}
                 <tr id="class-row-{{ c.id }}">
                     <td class="ps-4">
-                        <a href="/admin/models/{{ model.id }}/classes/{{ c.id }}" class="text-white fw-bold text-decoration-none hover-primary">
-                            {{ c.name }}
-                        </a>
-                        <small class="text-secondary d-block" style="font-size: 0.75rem;">{{ c.description or "No description" }}</small>
+                        <div class="d-flex align-items-center gap-2">
+                            <a href="/admin/models/{{ model.id }}/classes/{{ c.id }}" class="text-white fw-bold text-decoration-none hover-primary fs-6">
+                                {{ c.name }}
+                            </a>
+                            {% set meaning = c.sign_meaning or c.output_text or c.name %}
+                            {% if meaning != c.name %}
+                            <span class="badge bg-primary bg-opacity-25 text-primary border border-primary border-opacity-25">
+                                Meaning: {{ meaning }}
+                            </span>
+                            {% endif %}
+                        </div>
+                        <small class="text-secondary d-block mt-1" style="font-size: 0.75rem;">{{ c.description or "No description" }}</small>
                     </td>
-                    <td><span class="badge bg-dark border border-secondary border-opacity-50 text-light">{{ c.language }}</span></td>
+                    <td>
+                        <span class="text-light fw-semibold">
+                            <i class="bi bi-volume-up text-primary me-1"></i>"{{ c.sign_meaning or c.spoken_text or c.output_text or c.name }}"
+                        </span>
+                    </td>
                     <td>
                         {% if c.sign_type == "STATIC" %}
-                        <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">STATIC</span>
+                        <span class="badge bg-dark border border-secondary border-opacity-50 text-light">STATIC</span>
                         {% else %}
                         <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25">DYNAMIC</span>
                         {% endif %}
@@ -78,9 +90,12 @@
                     <td><small class="text-secondary">{{ c.category }}</small></td>
                     <td><span class="fw-semibold text-white">{{ c.images_count }}</span></td>
                     <td><span class="fw-semibold text-white">{{ c.videos_count }}</span></td>
-                    <td><span class="fw-semibold text-white">{{ c.total_samples }}</span></td>
+                    <td><span class="fw-bold text-info">{{ c.total_samples }}</span></td>
                     <td class="text-end pe-4">
                         <div class="btn-group btn-group-sm">
+                            <button class="btn btn-outline-warning" onclick="openEditClassModal('{{ c.id }}', '{{ c.name }}', '{{ c.sign_meaning or c.output_text or c.name }}', '{{ c.language }}', '{{ c.sign_type }}', '{{ c.category }}', '{{ (c.description or '')|replace('\'', '\\\'') }}')" title="Edit Sign Meaning">
+                                <i class="bi bi-pencil-square me-1"></i>Edit
+                            </button>
                             <a href="/admin/models/{{ model.id }}/classes/{{ c.id }}" class="btn btn-outline-secondary" title="View Details">
                                 <i class="bi bi-eye me-1"></i>Open
                             </a>
@@ -111,38 +126,49 @@
             <form id="createClassForm" onsubmit="handleCreateClass(event)">
                 <div class="modal-body p-4">
                     <div class="mb-3">
-                        <label class="form-label text-secondary small fw-semibold">Sign Name / Label</label>
-                        <input type="text" class="form-control bg-dark border-secondary border-opacity-50 text-white text-uppercase" id="className" placeholder="e.g. WATER" required>
+                        <label class="form-label text-secondary small fw-semibold">Sign Label / ML Class Name</label>
+                        <input type="text" class="form-control bg-dark border-secondary border-opacity-50 text-white text-uppercase" id="className" placeholder="e.g. A, B, HELLO, WATER" required oninput="syncClassDefaults()">
+                        <small class="text-secondary" style="font-size: 0.75rem;">Machine learning classification label.</small>
                     </div>
+
                     <div class="mb-3">
-                        <label class="form-label text-secondary small fw-semibold">Spoken Output Text / Meaning</label>
-                        <input type="text" class="form-control bg-dark border-secondary border-opacity-50 text-white" id="classOutputText" placeholder="e.g. Water (Spoken by speaker upon recognition)">
-                        <small class="text-secondary" style="font-size: 0.75rem;">Text-to-Speech voices this exact phrase aloud when recognized.</small>
+                        <label class="form-label text-secondary small fw-semibold">Sign Meaning &amp; Speech</label>
+                        <input type="text" class="form-control bg-dark border-secondary border-opacity-50 text-white" id="classSignMeaning" placeholder="e.g. A or Hello (Displayed &amp; Spoken)" required>
+                        <small class="text-secondary" style="font-size: 0.75rem;">Linguistic meaning and speaker audio output upon recognition.</small>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label text-secondary small fw-semibold">Target Sign Language</label>
-                        <select class="form-select bg-dark border-secondary border-opacity-50 text-white" id="classLang">
-                            <option value="ISL" selected>ISL (Indian Sign Language)</option>
-                            <option value="ASL">ASL (American Sign Language)</option>
-                            <option value="BSL">BSL (British Sign Language)</option>
-                            <option value="OTHER">Other</option>
-                        </select>
-                        <small class="text-secondary" style="font-size: 0.75rem;">Sign languages are distinct and non-interchangeable.</small>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label text-secondary small fw-semibold">Target Language</label>
+                            <select class="form-select bg-dark border-secondary border-opacity-50 text-white" id="classLang">
+                                <option value="ISL" selected>ISL (Indian Sign Language)</option>
+                                <option value="ASL">ASL (American Sign Language)</option>
+                                <option value="BSL">BSL (British Sign Language)</option>
+                                <option value="OTHER">Other</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label text-secondary small fw-semibold">Sign Type</label>
+                            <select class="form-select bg-dark border-secondary border-opacity-50 text-white" id="classType">
+                                <option value="STATIC" selected>STATIC (Single pose image)</option>
+                                <option value="DYNAMIC">DYNAMIC (Motion sequence video)</option>
+                            </select>
+                        </div>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label text-secondary small fw-semibold">Sign Type</label>
-                        <select class="form-select bg-dark border-secondary border-opacity-50 text-white" id="classType">
-                            <option value="STATIC" selected>STATIC (Single pose image)</option>
-                            <option value="DYNAMIC">DYNAMIC (Motion sequence video)</option>
-                        </select>
-                    </div>
+
                     <div class="mb-3">
                         <label class="form-label text-secondary small fw-semibold">Category</label>
                         <input type="text" class="form-control bg-dark border-secondary border-opacity-50 text-white" id="classCategory" value="General">
                     </div>
+
                     <div class="mb-3">
-                        <label class="form-label text-secondary small fw-semibold">Description</label>
+                        <label class="form-label text-secondary small fw-semibold">Description (Optional)</label>
                         <textarea class="form-control bg-dark border-secondary border-opacity-50 text-white" id="classDesc" rows="2" placeholder="e.g. Sign representing water"></textarea>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small fw-semibold">Hand Positioning Instructions (ISL Reference, Optional)</label>
+                        <textarea class="form-control bg-dark border-secondary border-opacity-50 text-white" id="classPositioning" rows="2" placeholder="e.g. Hold palm facing forward at chest height with thumb resting beside index finger"></textarea>
                     </div>
                 </div>
                 <div class="modal-footer border-top border-secondary border-opacity-25">
@@ -153,26 +179,115 @@
         </div>
     </div>
 </div>
+
+<!-- Modal: Edit Sign Class Meaning & Output -->
+<div class="modal fade" id="editClassModal" tabindex="-1" aria-labelledby="editClassModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-surface border-secondary border-opacity-50">
+            <div class="modal-header border-bottom border-secondary border-opacity-25">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-pencil-square text-warning fs-5"></i>
+                    <h5 class="modal-title text-white fw-bold" id="editClassModalLabel">Edit Sign Meaning &amp; Speech</h5>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="editClassForm" onsubmit="handleEditClass(event)">
+                <input type="hidden" id="editClassId">
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Sign Label / ML Class Name</label>
+                        <input type="text" class="form-control bg-dark border-secondary border-opacity-50 text-white text-uppercase" id="editClassName" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Sign Meaning &amp; Speech Output</label>
+                        <input type="text" class="form-control bg-dark border-secondary border-opacity-50 text-white" id="editClassSignMeaning" placeholder="e.g. A or Hello" required>
+                        <small class="text-secondary" style="font-size: 0.75rem;">This is the exact word/letter displayed and spoken aloud when recognized.</small>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label text-secondary small fw-semibold">Target Language</label>
+                            <select class="form-select bg-dark border-secondary border-opacity-50 text-white" id="editClassLang">
+                                <option value="ISL">ISL (Indian Sign Language)</option>
+                                <option value="ASL">ASL (American Sign Language)</option>
+                                <option value="BSL">BSL (British Sign Language)</option>
+                                <option value="OTHER">Other</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label text-secondary small fw-semibold">Sign Type</label>
+                            <select class="form-select bg-dark border-secondary border-opacity-50 text-white" id="editClassType">
+                                <option value="STATIC">STATIC (Single pose image)</option>
+                                <option value="DYNAMIC">DYNAMIC (Motion sequence video)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Category</label>
+                        <input type="text" class="form-control bg-dark border-secondary border-opacity-50 text-white" id="editClassCategory">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Description (Optional)</label>
+                        <textarea class="form-control bg-dark border-secondary border-opacity-50 text-white" id="editClassDesc" rows="2"></textarea>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small fw-semibold">Hand Positioning Instructions (ISL Reference, Optional)</label>
+                        <textarea class="form-control bg-dark border-secondary border-opacity-50 text-white" id="editClassPositioning" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top border-secondary border-opacity-25">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning text-dark fw-bold" id="btnUpdateClass">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
+function syncClassDefaults() {
+    const raw = (document.getElementById('className')?.value || '').trim();
+    const meaningInput = document.getElementById('classSignMeaning');
+
+    if (raw && meaningInput && !meaningInput.dataset.touched) {
+        meaningInput.value = raw.length === 1
+            ? raw.toUpperCase()
+            : raw.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, l => l.toUpperCase());
+    }
+}
+
+document.getElementById('classSignMeaning')?.addEventListener('input', function() { this.dataset.touched = 'true'; });
+
 async function handleCreateClass(e) {
     e.preventDefault();
     const btn = document.getElementById('saveClassBtn');
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving...';
 
-    const payload = {
-        name: document.getElementById('className').value.trim().toUpperCase(),
-        output_text: document.getElementById('classOutputText').value.trim(),
-        language: document.getElementById('classLang').value,
-        sign_type: document.getElementById('classType').value,
-        category: document.getElementById('classCategory').value.trim() || 'General',
-        description: document.getElementById('classDesc').value.trim()
-    };
-
     try {
+        const rawName = (document.getElementById('className')?.value || '').trim().toUpperCase();
+        const signMeaning = (document.getElementById('classSignMeaning')?.value || '').trim() || rawName;
+        const recType = signMeaning.length === 1 ? 'ALPHABET' : (signMeaning.includes(' ') ? 'PHRASE' : 'WORD');
+
+        const payload = {
+            name: rawName,
+            recognition_type: recType,
+            sign_meaning: signMeaning,
+            spoken_text: signMeaning,
+            output_text: signMeaning,
+            language: document.getElementById('classLang')?.value || 'ISL',
+            sign_type: document.getElementById('classType')?.value || 'STATIC',
+            category: (document.getElementById('classCategory')?.value || '').trim() || 'General',
+            description: (document.getElementById('classDesc')?.value || '').trim(),
+            positioning_instructions: (document.getElementById('classPositioning')?.value || '').trim()
+        };
+
         const res = await fetch('/api/models/{{ model.id }}/classes', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
@@ -180,14 +295,83 @@ async function handleCreateClass(e) {
         });
 
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Failed to create sign class');
+        if (!res.ok) {
+            const errMsg = Array.isArray(data.detail)
+                ? data.detail.map(d => d.msg || JSON.stringify(d)).join('; ')
+                : (data.detail || 'Failed to create sign class');
+            throw new Error(errMsg);
+        }
 
-        showToast(`Sign class '${data.name}' created successfully!`, 'success');
-        setTimeout(() => window.location.reload(), 600);
+        showToast(`Sign class '${data.name}' created with meaning '${data.sign_meaning}'!`, 'success');
+        setTimeout(() => window.location.reload(), 500);
     } catch (err) {
-        showToast(err.message, 'error');
+        showToast(err.message || 'Failed to create sign class', 'error');
         btn.disabled = false;
         btn.innerHTML = 'Create Sign';
+    }
+}
+
+function openEditClassModal(id, name, signMeaning, lang, signType, category, desc, positioning = '') {
+    document.getElementById('editClassId').value = id;
+    document.getElementById('editClassName').value = name;
+    document.getElementById('editClassSignMeaning').value = signMeaning || name;
+    document.getElementById('editClassLang').value = lang || 'ISL';
+    document.getElementById('editClassType').value = signType || 'STATIC';
+    document.getElementById('editClassCategory').value = category || 'General';
+    document.getElementById('editClassDesc').value = desc || '';
+    const posEl = document.getElementById('editClassPositioning');
+    if (posEl) posEl.value = positioning || '';
+
+    const modalEl = document.getElementById('editClassModal');
+    const modal = new bootstrap.Modal(modalEl);
+    modal.show();
+}
+
+async function handleEditClass(e) {
+    e.preventDefault();
+    const classId = document.getElementById('editClassId').value;
+    const btn = document.getElementById('btnUpdateClass');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Updating...';
+
+    try {
+        const rawName = (document.getElementById('editClassName')?.value || '').trim().toUpperCase();
+        const signMeaning = (document.getElementById('editClassSignMeaning')?.value || '').trim() || rawName;
+        const recType = signMeaning.length === 1 ? 'ALPHABET' : (signMeaning.includes(' ') ? 'PHRASE' : 'WORD');
+
+        const payload = {
+            name: rawName,
+            recognition_type: recType,
+            sign_meaning: signMeaning,
+            spoken_text: signMeaning,
+            output_text: signMeaning,
+            language: document.getElementById('editClassLang')?.value || 'ISL',
+            sign_type: document.getElementById('editClassType')?.value || 'STATIC',
+            category: (document.getElementById('editClassCategory')?.value || '').trim() || 'General',
+            description: (document.getElementById('editClassDesc')?.value || '').trim(),
+            positioning_instructions: (document.getElementById('editClassPositioning')?.value || '').trim()
+        };
+
+        const res = await fetch(`/api/models/{{ model.id }}/classes/${classId}`, {
+            method: 'PATCH',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+            const errMsg = Array.isArray(data.detail)
+                ? data.detail.map(d => d.msg || JSON.stringify(d)).join('; ')
+                : (data.detail || 'Failed to update sign class');
+            throw new Error(errMsg);
+        }
+
+        showToast(`Sign '${data.name}' updated! Meaning & Speech: "${data.sign_meaning}"`, 'success');
+        setTimeout(() => window.location.reload(), 500);
+    } catch (err) {
+        showToast(err.message || 'Failed to update sign class', 'error');
+        btn.disabled = false;
+        btn.innerHTML = 'Save Changes';
     }
 }
 

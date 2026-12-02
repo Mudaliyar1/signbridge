@@ -1,0 +1,54 @@
+{
+  "model_id": "1ae91269-d39f-4569-85c3-636d7fc593b6",
+  "version": "v1.0.0",
+  "architecture": "CustomSignCNN",
+  "preprocessing_version": "hand_landmark_v1",
+  "input_resolution": "224x224",
+  "hand_roi_configured": true,
+  "roi_coordinates": [
+    0.45,
+    0.32,
+    0.95,
+    0.68
+  ],
+  "num_classes": 3,
+  "class_names": [
+    "A",
+    "B",
+    "C"
+  ],
+  "class_mapping": {
+    "0": "A",
+    "1": "B",
+    "2": "C"
+  },
+  "class_id_mapping": {
+    "0": "6547c64e-4034-4eef-849a-7bea0d3985fd",
+    "1": "81192a0a-f5ba-4439-a700-36c70f6d33ed",
+    "2": "9da263b5-1380-4b9b-ae35-b941719558af"
+  },
+  "output_text_mapping": {
+    "0": "A",
+    "1": "B",
+    "2": "C"
+  },
+  "sign_meaning_mapping": {
+    "0": "A",
+    "1": "B",
+    "2": "C"
+  },
+  "spoken_text_mapping": {
+    "0": "A",
+    "1": "B",
+    "2": "C"
+  },
+  "recognition_type_mapping": {
+    "0": "ALL",
+    "1": "ALL",
+    "2": "ALL"
+  },
+  "trained_samples_count": 3,
+  "final_train_acc": 66.67,
+  "final_val_acc": 100.0,
+  "trained_at": "2026-11-13T07:45:49.393730+00:00"
+}

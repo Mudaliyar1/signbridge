@@ -98,7 +98,7 @@
                             <span class="fw-semibold">Record Video</span>
                         </button>
 
-                        <button id="btnStopRecord" class="btn btn-warning d-none align-items-center gap-2 px-3 py-2" onclick="stopRecording()">
+                        <button id="btnStopRecord" class="btn btn-warning d-none align-items-center gap-2 px-3 py-2" onclick="stopRecording(true)">
                             <i class="bi bi-stop-circle-fill fs-5"></i>
                             <span class="fw-semibold">Stop Recording</span>
                         </button>
@@ -222,6 +222,17 @@
                     <small class="text-secondary" style="font-size: 0.72rem;">Multi-hand support is enabled; captures the targeted hand.</small>
                 </div>
 
+                <!-- Selfie Mirror Handedness Correction Toggle -->
+                <div class="d-flex align-items-center justify-content-between mb-3 p-2 bg-dark rounded border border-secondary border-opacity-25">
+                    <div>
+                        <span class="small text-white fw-semibold d-block">Selfie Camera Correction</span>
+                        <small class="text-secondary" style="font-size: 0.70rem;">Corrects physical Left/Right hand orientation for front webcams</small>
+                    </div>
+                    <div class="form-check form-switch m-0">
+                        <input class="form-check-input" type="checkbox" id="selfieMirrorToggle" checked onchange="onSelfieMirrorToggle(this.checked)">
+                    </div>
+                </div>
+
                 <!-- Auto-Capture Mode Switch -->
                 <div class="d-flex align-items-center justify-content-between mb-2">
                     <span class="small text-white fw-semibold">Automatic Auto-Capture</span>
@@ -230,16 +241,25 @@
                     </div>
                 </div>
                 <small class="text-secondary d-block mb-3" style="font-size: 0.72rem;">
-                    In Image mode, holding your hand steady automatically triggers countdown &amp; capture. In Video mode, hand presence automatically starts/stops recording.
+                    In Image mode, holding your hand steady automatically triggers countdown &amp; capture. In Video mode, hand presence auto-starts recording and auto-pauses when hand is lost.
                 </small>
 
-                <!-- Stability Duration -->
+                <!-- Stability Duration (Image Mode) -->
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between small text-secondary mb-1">
+                        <span>Image Stability Duration</span>
+                        <span id="stabilityDurationLabel" class="text-info fw-bold">800 ms</span>
+                    </div>
+                    <input type="range" class="form-range" min="500" max="2000" step="100" value="800" id="stabilityRange" oninput="document.getElementById('stabilityDurationLabel').innerText = this.value + ' ms'">
+                </div>
+
+                <!-- Disappearance Debounce (Video Mode Pause) -->
                 <div class="mb-1">
                     <div class="d-flex justify-content-between small text-secondary mb-1">
-                        <span>Stability Duration</span>
-                        <span id="stabilityDurationLabel" class="text-info fw-bold">1000 ms</span>
+                        <span>Video Disappearance Pause Delay</span>
+                        <span id="debounceDurationLabel" class="text-warning fw-bold">800 ms</span>
                     </div>
-                    <input type="range" class="form-range" min="600" max="2500" step="200" value="1000" id="stabilityRange" oninput="document.getElementById('stabilityDurationLabel').innerText = this.value + ' ms'">
+                    <input type="range" class="form-range" min="400" max="2000" step="100" value="800" id="debounceRange" oninput="document.getElementById('debounceDurationLabel').innerText = this.value + ' ms'; disappearanceDebounceMs = parseInt(this.value);">
                 </div>
             </div>
         </div>
@@ -272,7 +292,15 @@
                     {% else %}
                     <select id="targetClassSelect" class="form-select bg-dark border-secondary border-opacity-50 text-white" onchange="onSignClassChange()">
                         {% for c in classes %}
-                        <option value="{{ c.id }}" data-name="{{ c.name }}" data-type="{{ c.sign_type }}" data-lang="{{ c.language }}" {% if preselected_sign == c.id %}selected{% endif %}>
+                        <option value="{{ c.id }}" 
+                                data-name="{{ c.name }}" 
+                                data-type="{{ c.sign_type }}" 
+                                data-lang="{{ c.language }}"
+                                data-rec-type="{{ c.recognition_type|default('ALPHABET' if c.name|length <= 2 else 'WORD') }}"
+                                data-meaning="{{ c.sign_meaning|default(c.name) }}"
+                                data-spoken="{{ c.spoken_text|default(c.output_text)|default(c.name) }}"
+                                data-desc="{{ c.description|default('') }}"
+                                {% if preselected_sign == c.id %}selected{% endif %}>
                             {{ c.name }} &bull; {{ c.language }} ({{ c.sign_type }})
                         </option>
                         {% endfor %}
@@ -313,6 +341,23 @@
                     </div>
                 </div>
 
+                <!-- Sign Meaning Card -->
+                <div class="card bg-dark border-secondary border-opacity-50 p-3 mb-3 rounded-3 shadow-sm">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="small text-white fw-bold"><i class="bi bi-chat-quote-fill me-1 text-info"></i>Sign Meaning</span>
+                        <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25 small" id="annotationTypeBadge">
+                            <i class="bi bi-check2-circle me-1"></i>ALL (Letter &amp; Word)
+                        </span>
+                    </div>
+
+                    <!-- Sign Meaning (Linguistic meaning & Speech Output) -->
+                    <div class="mb-1">
+                        <label class="form-label text-secondary small fw-semibold mb-1" style="font-size: 0.73rem;">Sign Meaning / Word or Letter</label>
+                        <input type="text" class="form-control form-control-sm bg-surface border-secondary border-opacity-50 text-white fw-bold" id="sampleSignMeaning" placeholder="e.g. A, B, HELLO, WATER, HELP" oninput="onSignMeaningInput(this.value)">
+                        <small class="text-secondary" style="font-size: 0.68rem;">Linguistic meaning and speech pronunciation for this sign gesture</small>
+                    </div>
+                </div>
+
                 <!-- Optional Notes -->
                 <div class="mb-3">
                     <label class="form-label text-secondary small fw-semibold">Collector Notes (Optional)</label>
@@ -323,8 +368,12 @@
                 <div class="p-3 bg-dark rounded-3 border border-secondary border-opacity-25">
                     <span class="text-secondary text-uppercase fw-semibold d-block mb-2" style="font-size: 0.7rem;">Active Sample Label:</span>
                     <div class="d-flex align-items-center justify-content-between mb-1">
-                        <span class="text-secondary small">Label:</span>
-                        <strong class="text-white" id="metaReviewSign">WATER</strong>
+                        <span class="text-secondary small">Sign Meaning &amp; Speech:</span>
+                        <strong class="text-white" id="metaReviewSign">--</strong>
+                    </div>
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <span class="text-secondary small">Recognition Type:</span>
+                        <span class="badge bg-success bg-opacity-25 text-success" id="metaReviewTypeBadge">ALL (Letter &amp; Word)</span>
                     </div>
                     <div class="d-flex align-items-center justify-content-between mb-1">
                         <span class="text-secondary small">Signer:</span>
@@ -334,6 +383,18 @@
                         <span class="text-secondary small">Media Type:</span>
                         <span class="badge bg-primary bg-opacity-25 text-primary" id="metaReviewType">IMAGE</span>
                     </div>
+                </div>
+
+                <!-- Live Dataset Collection Progress (Section 2) -->
+                <div class="p-3 bg-dark rounded-3 border border-info border-opacity-25 mt-3">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="text-info text-uppercase fw-bold" style="font-size: 0.7rem;"><i class="bi bi-bar-chart-steps me-1"></i>Collection Progress</span>
+                        <span class="badge bg-secondary" id="captureProgressSummaryBadge">Loading...</span>
+                    </div>
+                    <div id="captureProgressList" class="d-flex flex-column gap-1 small" style="font-size: 0.75rem;">
+                        <span class="text-secondary fst-italic">Checking valid stored samples...</span>
+                    </div>
+                    <div id="captureProgressWarning" class="small text-warning mt-2 d-none" style="font-size: 0.7rem;"></div>
                 </div>
             </div>
         </div>

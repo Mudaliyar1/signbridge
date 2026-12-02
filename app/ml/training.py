@@ -78,27 +78,41 @@ async def train_model_from_dataset(
     if not model_doc:
         raise ValueError("Model not found in database.")
 
-    # 2. Fetch Sign Classes
+    # 2. Fetch Sign Classes & Dataset Samples
     classes_cursor = classes_col().find({"model_id": model_id}).sort("name", 1)
     classes_list = await classes_cursor.to_list(100)
-    if len(classes_list) < 2:
-        raise ValueError(
-            f"Model has {len(classes_list)} sign class(es). At least 2 sign classes are required "
-            "to train a neural network classifier. Please add more sign classes."
-        )
+    class_by_id = {c["id"]: c for c in classes_list}
 
-    # 3. Class Index Mapping
-    class_id_to_idx = {c["id"]: i for i, c in enumerate(classes_list)}
-    class_name_to_idx = {c["name"]: i for i, c in enumerate(classes_list)}
-    class_mapping = {str(i): c["name"] for i, c in enumerate(classes_list)}
-    class_id_mapping = {str(i): c["id"] for i, c in enumerate(classes_list)}
-    class_names = [c["name"] for c in classes_list]
-
-    # 4. Fetch Dataset Samples
     samples_cursor = samples_col().find({"model_id": model_id, "status": "VALID"})
     samples = await samples_cursor.to_list(1000)
     if len(samples) == 0:
         raise ValueError("No VALID dataset samples found for this model. Collect or upload samples first.")
+
+    # Resolve effective sign label per sample (honors per-sample sign_meaning e.g. A/B/C under ALPHABETS)
+    from app.ml.pattern_recognizer import resolve_sample_target_label
+
+    sample_labels = []
+    for s in samples:
+        c_doc = class_by_id.get(s.get("class_id"))
+        sample_labels.append(resolve_sample_target_label(s, c_doc))
+
+    unique_effective_labels = sorted(list(set(sample_labels)))
+    if len(unique_effective_labels) < 2:
+        raise ValueError(
+            f"Dataset has only {len(unique_effective_labels)} distinct sign label(s) ({unique_effective_labels}). "
+            "At least 2 distinct signs are required to train a neural network classifier."
+        )
+
+    # 3. Class Index Mapping
+    class_names = unique_effective_labels
+    class_name_to_idx = {name: i for i, name in enumerate(class_names)}
+    class_mapping = {str(i): name for i, name in enumerate(class_names)}
+    class_id_mapping = {str(i): name for i, name in enumerate(class_names)}
+    for idx_i, name in enumerate(class_names):
+        for c in classes_list:
+            if c["name"].strip().upper() == name:
+                class_id_mapping[str(idx_i)] = c["id"]
+                break
 
     # 5. Extract images and labels
     X_list = []
@@ -106,11 +120,10 @@ async def train_model_from_dataset(
     participants_list = []
 
     async with httpx.AsyncClient(timeout=30.0) as http_client:
-        for s in samples:
-            target_class_id = s["class_id"]
-            if target_class_id not in class_id_to_idx:
+        for s, eff_label in zip(samples, sample_labels):
+            if eff_label not in class_name_to_idx:
                 continue
-            label_idx = class_id_to_idx[target_class_id]
+            label_idx = class_name_to_idx[eff_label]
             media_bytes = await fetch_sample_bytes(s, client=http_client)
             if not media_bytes:
                 continue
@@ -280,7 +293,10 @@ async def train_model_from_dataset(
         "class_names": class_names,
         "class_mapping": class_mapping,
         "class_id_mapping": class_id_mapping,
-        "output_text_mapping": {str(i): classes_list[i].get("output_text") or class_names[i].replace("_", " ").title() for i in range(num_classes)},
+        "output_text_mapping": {str(i): class_names[i] for i in range(num_classes)},
+        "sign_meaning_mapping": {str(i): class_names[i] for i in range(num_classes)},
+        "spoken_text_mapping": {str(i): class_names[i] for i in range(num_classes)},
+        "recognition_type_mapping": {str(i): ("ALPHABET" if len(class_names[i]) <= 1 else "WORD") for i in range(num_classes)},
         "trained_samples_count": len(X_list),
         "final_train_acc": epoch_metrics[-1].train_acc if epoch_metrics else 0.0,
         "final_val_acc": epoch_metrics[-1].val_acc if epoch_metrics else 0.0,

@@ -20,18 +20,34 @@ class StatusUpdatePayload(BaseModel):
 async def capture_image_sample(
     model_id: str,
     file: UploadFile = File(...),
+    hand_crop: UploadFile | None = File(None),
     class_id: str = Form(...),
     participant_id: str = Form(...),
     notes: str = Form(""),
     handedness: str | None = Form(None),
+    raw_handedness: str | None = Form(None),
+    is_front_facing: bool = Form(True),
     hand_detection_confidence: float | None = Form(None),
-    hand_bbox: str | None = Form(None)
+    hand_bbox: str | None = Form(None),
+    landmarks_json: str | None = Form(None),
+    recognition_type: str = Form("ALPHABET"),
+    sign_meaning: str = Form(""),
+    spoken_text: str = Form(""),
+    description: str = Form("")
 ):
     """
     Saves an image captured directly from the camera or uploaded.
-    Validation: OpenCV/PIL -> Cloudinary Upload -> MongoDB Atlas persistence.
-    Compensating transaction rollback if MongoDB insert fails.
+    Stores original media, hand crop, 21 raw & normalized landmarks,
+    and 122-D hand geometry pattern features (landmark_pattern_v1) in MongoDB Atlas.
     """
+    import json
+    from app.ml.hand_patterns import (
+        LANDMARK_COUNT,
+        PATTERN_VERSION,
+        compute_hand_pattern,
+        extract_pattern_from_image,
+    )
+
     # 1. Validate parent model
     model = await models_col().find_one({"id": model_id})
     if not model:
@@ -55,15 +71,47 @@ async def capture_image_sample(
     if not content or len(content) == 0:
         raise HTTPException(status_code=400, detail="Received empty image file")
 
+    crop_bytes = await hand_crop.read() if hand_crop else None
+
     parsed_bbox = None
     if hand_bbox:
         try:
-            import json
             parsed_bbox = json.loads(hand_bbox) if isinstance(hand_bbox, str) else hand_bbox
         except Exception:
             parsed_bbox = None
 
-    # 5. Process & upload to Cloudinary
+    # 5. Extract & normalize 21-point hand landmark pattern (landmark_pattern_v1)
+    pattern_data = None
+    if landmarks_json:
+        try:
+            parsed_lms = json.loads(landmarks_json)
+            if isinstance(parsed_lms, list) and len(parsed_lms) == LANDMARK_COUNT:
+                pattern_data = compute_hand_pattern(
+                    raw_landmarks=parsed_lms,
+                    raw_handedness=raw_handedness or handedness or "Right",
+                    is_front_facing=is_front_facing,
+                    corrected_handedness_override=handedness,
+                )
+        except Exception as e:
+            logger.warning(f"Could not parse client landmarks_json, falling back to server MediaPipe: {e}")
+
+    if pattern_data is None:
+        server_pat = extract_pattern_from_image(
+            content,
+            hand_selection="Auto",
+            is_front_facing=is_front_facing,
+            allow_padded_retry_for_crops=True,
+        )
+        if server_pat.get("pattern_status") == "VALID":
+            pattern_data = server_pat
+            if parsed_bbox is None and server_pat.get("bbox"):
+                parsed_bbox = server_pat["bbox"]
+            if hand_detection_confidence is None and server_pat.get("hand_detection_confidence"):
+                hand_detection_confidence = server_pat["hand_detection_confidence"]
+            if crop_bytes is None and server_pat.get("hand_crop_bytes"):
+                crop_bytes = server_pat["hand_crop_bytes"]
+
+    # 6. Process & upload original media to Cloudinary
     try:
         cloud_meta = StorageServiceManager.process_and_upload_image(
             image_bytes=content,
@@ -77,7 +125,32 @@ async def capture_image_sample(
         logger.error(f"Cloudinary image upload error: {ce}")
         raise HTTPException(status_code=502, detail=f"Cloud media upload failed: {str(ce)}")
 
-    # 6. Create MongoDB Atlas record
+    # Upload hand crop to Cloudinary if distinct from original image
+    hand_crop_url = cloud_meta["secure_url"]
+    hand_crop_dims = {"width": cloud_meta.get("width") or 224, "height": cloud_meta.get("height") or 224}
+    crop_public_id = None
+    if crop_bytes and len(crop_bytes) > 0:
+        try:
+            crop_meta = StorageServiceManager.process_and_upload_image(
+                image_bytes=crop_bytes,
+                model_id=model_id,
+                class_id=f"{class_id}_crop",
+                original_filename=f"crop_{file.filename or 'hand.jpg'}"
+            )
+            hand_crop_url = crop_meta["secure_url"]
+            hand_crop_dims = {"width": crop_meta.get("width") or 224, "height": crop_meta.get("height") or 224}
+            crop_public_id = crop_meta["public_id"]
+        except Exception as crop_err:
+            logger.warning(f"Hand crop secondary upload skipped: {crop_err}")
+
+    # 7. Create MongoDB Atlas record with full hand pattern data
+    resolved_handedness_info = (
+        pattern_data["handedness"]
+        if pattern_data
+        else {"raw": raw_handedness or handedness, "corrected": handedness or raw_handedness}
+    )
+    resolved_physical_hand = resolved_handedness_info.get("corrected") or handedness
+
     sample = DatasetSample(
         model_id=model_id,
         class_id=class_id,
@@ -93,12 +166,25 @@ async def capture_image_sample(
         height=cloud_meta.get("height") or 0,
         duration=0.0,
         label=sign_class["name"],
+        recognition_type=recognition_type.strip().upper() if recognition_type else ("ALPHABET" if len(sign_class["name"]) == 1 else "WORD"),
+        sign_meaning=sign_meaning.strip() if sign_meaning else (sign_class.get("sign_meaning") or sign_class["name"]),
+        spoken_text=spoken_text.strip() if spoken_text else (sign_class.get("spoken_text") or sign_class.get("output_text") or sign_class["name"]),
+        description=description.strip() if description else sign_class.get("description", ""),
         language=sign_class.get("language", "ISL"),
         notes=notes.strip(),
-        handedness=handedness,
+        handedness=resolved_physical_hand,
+        handedness_info=resolved_handedness_info,
         hand_detection_confidence=hand_detection_confidence,
         hand_bbox=parsed_bbox,
-        preprocessing_version="hand_landmark_v1",
+        hand_crop_url=hand_crop_url,
+        hand_crop_dimensions=hand_crop_dims,
+        landmarks=pattern_data["landmarks_raw"] if pattern_data else None,
+        landmarks_normalized=pattern_data["landmarks_normalized"] if pattern_data else None,
+        pattern_features=pattern_data["pattern_features"] if pattern_data else None,
+        feature_vector=[round(float(v), 6) for v in pattern_data["feature_vector"]] if pattern_data else None,
+        preprocessing_version=PATTERN_VERSION,
+        pattern_version=PATTERN_VERSION,
+        pattern_status="VALID" if pattern_data else "MISSING",
         status="VALID"
     )
 
@@ -106,8 +192,9 @@ async def capture_image_sample(
     try:
         await samples_col().insert_one(doc)
     except Exception as e:
-        # Atomic compensating transaction: destroy uploaded Cloudinary asset
         StorageServiceManager.rollback_cloudinary(cloud_meta["public_id"], "image")
+        if crop_public_id:
+            StorageServiceManager.rollback_cloudinary(crop_public_id, "image")
         logger.error(f"Failed to record dataset sample in MongoDB Atlas: {e}")
         raise HTTPException(
             status_code=500,
@@ -127,14 +214,29 @@ async def capture_video_sample(
     duration: float = Form(0.0),
     notes: str = Form(""),
     handedness: str | None = Form(None),
+    raw_handedness: str | None = Form(None),
+    is_front_facing: bool = Form(True),
     hand_detection_confidence: float | None = Form(None),
-    hand_bbox: str | None = Form(None)
+    hand_bbox: str | None = Form(None),
+    temporal_landmarks_json: str | None = Form(None),
+    recognition_type: str = Form("WORD"),
+    sign_meaning: str = Form(""),
+    spoken_text: str = Form(""),
+    description: str = Form("")
 ):
     """
     Saves a video captured directly from the camera or uploaded.
-    Validation: OpenCV frames -> Cloudinary Upload -> MongoDB Atlas persistence.
-    Compensating transaction rollback if MongoDB insert fails.
+    Extracts and stores a deduplicated temporal landmark sequence (landmark_pattern_v1)
+    alongside the video asset in MongoDB Atlas.
     """
+    import json
+    from app.ml.hand_patterns import (
+        LANDMARK_COUNT,
+        PATTERN_VERSION,
+        compute_hand_pattern,
+        extract_temporal_pattern_from_video,
+    )
+
     model = await models_col().find_one({"id": model_id})
     if not model:
         raise HTTPException(status_code=404, detail="Model not found")
@@ -157,10 +259,60 @@ async def capture_video_sample(
     parsed_bbox = None
     if hand_bbox:
         try:
-            import json
             parsed_bbox = json.loads(hand_bbox) if isinstance(hand_bbox, str) else hand_bbox
         except Exception:
             parsed_bbox = None
+
+    # Extract temporal landmark sequence (use client sequence if valid, else server MediaPipe)
+    video_pattern = None
+    if temporal_landmarks_json:
+        try:
+            raw_seq = json.loads(temporal_landmarks_json)
+            if isinstance(raw_seq, list) and len(raw_seq) > 0:
+                processed_seq = []
+                for frame_item in raw_seq[:60]:
+                    flms = frame_item.get("landmarks") or frame_item.get("landmarks_raw")
+                    if isinstance(flms, list) and len(flms) == LANDMARK_COUNT:
+                        fh_raw = frame_item.get("raw_handedness") or raw_handedness or "Right"
+                        fh_corr = frame_item.get("physical_handedness") or handedness
+                        pat = compute_hand_pattern(
+                            raw_landmarks=flms,
+                            raw_handedness=fh_raw,
+                            is_front_facing=is_front_facing,
+                            corrected_handedness_override=fh_corr,
+                        )
+                        processed_seq.append({
+                            "timestamp_ms": frame_item.get("timestamp_ms", 0),
+                            "handedness": pat["handedness"],
+                            "landmarks_raw": pat["landmarks_raw"],
+                            "landmarks_normalized": pat["landmarks_normalized"],
+                            "feature_vector": [round(float(v), 5) for v in pat["feature_vector"]],
+                            "extension_features": pat["pattern_features"]["extension_features"],
+                        })
+                if processed_seq:
+                    mid = processed_seq[len(processed_seq) // 2]
+                    rep = compute_hand_pattern(
+                        raw_landmarks=mid["landmarks_raw"],
+                        raw_handedness=mid["handedness"]["raw"],
+                        is_front_facing=is_front_facing,
+                        corrected_handedness_override=mid["handedness"]["corrected"],
+                    )
+                    rep["pattern_features"]["temporal_summary"] = {
+                        "kept_keyframes": len(processed_seq),
+                        "source": "client_realtime_stream",
+                    }
+                    video_pattern = {
+                        "pattern_status": "VALID",
+                        "temporal_landmarks": processed_seq,
+                        **rep,
+                    }
+        except Exception as e:
+            logger.warning(f"Could not parse client temporal_landmarks_json, falling back to server video extraction: {e}")
+
+    if video_pattern is None:
+        srv_vid = extract_temporal_pattern_from_video(content, is_front_facing=is_front_facing)
+        if srv_vid.get("pattern_status") == "VALID":
+            video_pattern = srv_vid
 
     # Process & upload video to Cloudinary
     try:
@@ -177,6 +329,12 @@ async def capture_video_sample(
         logger.error(f"Cloudinary video upload error: {ce}")
         raise HTTPException(status_code=502, detail=f"Cloud video upload failed: {str(ce)}")
 
+    resolved_h_info = (
+        video_pattern["handedness"]
+        if video_pattern
+        else {"raw": raw_handedness or handedness, "corrected": handedness or raw_handedness}
+    )
+
     sample = DatasetSample(
         model_id=model_id,
         class_id=class_id,
@@ -192,12 +350,24 @@ async def capture_video_sample(
         height=cloud_meta.get("height") or 0,
         duration=cloud_meta.get("duration") or duration,
         label=sign_class["name"],
+        recognition_type=recognition_type.strip().upper() if recognition_type else ("WORD" if len(sign_class["name"]) > 1 else "ALPHABET"),
+        sign_meaning=sign_meaning.strip() if sign_meaning else (sign_class.get("sign_meaning") or sign_class["name"]),
+        spoken_text=spoken_text.strip() if spoken_text else (sign_class.get("spoken_text") or sign_class.get("output_text") or sign_class["name"]),
+        description=description.strip() if description else sign_class.get("description", ""),
         language=sign_class.get("language", "ISL"),
         notes=notes.strip(),
-        handedness=handedness,
+        handedness=resolved_h_info.get("corrected") or handedness,
+        handedness_info=resolved_h_info,
         hand_detection_confidence=hand_detection_confidence,
         hand_bbox=parsed_bbox,
-        preprocessing_version="hand_landmark_v1",
+        landmarks=video_pattern["landmarks_raw"] if video_pattern else None,
+        landmarks_normalized=video_pattern["landmarks_normalized"] if video_pattern else None,
+        pattern_features=video_pattern["pattern_features"] if video_pattern else None,
+        feature_vector=[round(float(v), 6) for v in video_pattern["feature_vector"]] if video_pattern else None,
+        temporal_landmarks=video_pattern["temporal_landmarks"] if video_pattern else None,
+        preprocessing_version=PATTERN_VERSION,
+        pattern_version=PATTERN_VERSION,
+        pattern_status="VALID" if video_pattern else "MISSING",
         status="VALID"
     )
 
@@ -220,7 +390,11 @@ async def upload_media_sample(
     class_id: str = Form(...),
     participant_id: str = Form(...),
     media_type: str = Form(...),
-    notes: str = Form("")
+    notes: str = Form(""),
+    recognition_type: str = Form("ALPHABET"),
+    sign_meaning: str = Form(""),
+    spoken_text: str = Form(""),
+    description: str = Form("")
 ):
     """Handles uploaded existing media (JPG, PNG, MP4, WEBM) to Cloudinary."""
     media_type = media_type.upper()
@@ -233,7 +407,11 @@ async def upload_media_sample(
             file=file,
             class_id=class_id,
             participant_id=participant_id,
-            notes=notes
+            notes=notes,
+            recognition_type=recognition_type,
+            sign_meaning=sign_meaning,
+            spoken_text=spoken_text,
+            description=description
         )
     else:
         return await capture_video_sample(
@@ -242,7 +420,11 @@ async def upload_media_sample(
             class_id=class_id,
             participant_id=participant_id,
             duration=0.0,
-            notes=notes
+            notes=notes,
+            recognition_type=recognition_type,
+            sign_meaning=sign_meaning,
+            spoken_text=spoken_text,
+            description=description
         )
 
 @router.get("/dataset")
@@ -444,3 +626,14 @@ async def detect_hand_live(
     except Exception as e:
         logger.error(f"Hand detection endpoint error: {e}")
         return {"success": False, "hand_present": False, "status": "NO_HAND", "error": str(e)}
+
+
+@router.post("/samples/extract-patterns")
+async def extract_missing_sample_patterns(model_id: str):
+    """
+    Backfills genuine 21-point MediaPipe landmarks & landmark_pattern_v1 features
+    for existing samples in MongoDB Atlas that do not yet have them stored.
+    Never fabricates landmarks.
+    """
+    from app.ml.pattern_recognizer import PatternRecognitionEngine
+    return await PatternRecognitionEngine.backfill_missing_patterns(model_id)

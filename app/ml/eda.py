@@ -269,6 +269,32 @@ class EDAService:
             ax.set_ylabel("Normalized Coordinate (relative to wrist)", fontsize=10)
             ax.set_xlabel("Fingertip Landmarks", fontsize=10)
             charts["feature_boxplot"] = fig_to_base64(fig)
+        else:
+            fig, ax = plt.subplots(figsize=(8, 4.5))
+            ax.text(
+                0.5, 0.5,
+                f"Landmark Correlation Matrix\n(Requires >= 4 labeled samples with landmarks; currently {len(landmark_features_list)})",
+                ha="center", va="center", fontsize=11, color="#94a3b8", fontweight="semibold"
+            )
+            ax.set_facecolor("#181d24")
+            ax.set_xticks([])
+            ax.set_yticks([])
+            for spine in ax.spines.values():
+                spine.set_color("#334155")
+            charts["correlation_heatmap"] = fig_to_base64(fig)
+
+            fig2, ax2 = plt.subplots(figsize=(8, 3.5))
+            ax2.text(
+                0.5, 0.5,
+                f"Fingertip Feature Variance Boxplot\n(Requires >= 4 labeled samples; currently {len(landmark_features_list)})",
+                ha="center", va="center", fontsize=11, color="#94a3b8", fontweight="semibold"
+            )
+            ax2.set_facecolor("#181d24")
+            ax2.set_xticks([])
+            ax2.set_yticks([])
+            for spine in ax2.spines.values():
+                spine.set_color("#334155")
+            charts["feature_boxplot"] = fig_to_base64(fig2)
 
         return {
             "model_id": model_id,

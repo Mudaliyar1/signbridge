@@ -1,0 +1,35 @@
+{
+  "model_id": "8f1f0a56-5068-4386-a36f-2f83f4e8d968",
+  "version": "v1.0.0",
+  "architecture": "CustomSignCNN",
+  "preprocessing_version": "hand_landmark_v1",
+  "input_resolution": "224x224",
+  "hand_roi_configured": true,
+  "roi_coordinates": [
+    0.45,
+    0.32,
+    0.95,
+    0.68
+  ],
+  "num_classes": 2,
+  "class_names": [
+    "HELP",
+    "WATER"
+  ],
+  "class_mapping": {
+    "0": "HELP",
+    "1": "WATER"
+  },
+  "class_id_mapping": {
+    "0": "5e579f1b-b78b-4884-9cb4-082430ff1d8c",
+    "1": "1f3b1465-54d2-464f-a609-2ed3b42ca0e8"
+  },
+  "output_text_mapping": {
+    "0": "Help",
+    "1": "Water"
+  },
+  "trained_samples_count": 2,
+  "final_train_acc": 100.0,
+  "final_val_acc": 100.0,
+  "trained_at": "2026-11-13T05:51:39.886120+00:00"
+}

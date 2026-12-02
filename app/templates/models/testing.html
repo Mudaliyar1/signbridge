@@ -41,6 +41,53 @@
         50% { transform: scale(1.08); opacity: 1; }
         100% { transform: scale(1); opacity: 0.8; }
     }
+    .letter-tile {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 40px;
+        height: 46px;
+        padding: 0 8px;
+        background: #0f172a;
+        border: 2px solid #0284c7;
+        color: #38bdf8;
+        font-size: 1.45rem;
+        font-weight: 800;
+        border-radius: 8px;
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.5);
+        animation: tilePopIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    @keyframes tilePopIn {
+        0% { transform: scale(0.5); opacity: 0; }
+        100% { transform: scale(1); opacity: 1; }
+    }
+    .word-buffer-box {
+        background: #090d16;
+        border: 1px dashed rgba(56, 189, 248, 0.4);
+        border-radius: 10px;
+        min-height: 60px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        padding: 8px 12px;
+    }
+    .inactivity-progress-bar {
+        height: 5px;
+        background: #0284c7;
+        transition: width 0.1s linear;
+        border-radius: 3px;
+    }
+    .sentence-history-box {
+        background: #090d16;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        min-height: 50px;
+        padding: 10px 14px;
+        font-size: 1.05rem;
+        font-weight: 600;
+        color: #e2e8f0;
+    }
 </style>
 {% endblock %}
 
@@ -50,26 +97,54 @@
     <div class="card-body p-4">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
             <div>
-                <div class="d-flex align-items-center gap-2 mb-1">
+                <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
                     <h4 class="fw-bold text-white m-0">{{ model.name }}</h4>
                     <span class="badge bg-dark border border-secondary border-opacity-50 text-light">v{{ model.version }}</span>
-                    {% if availability.available %}
-                    <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25 px-2 py-1">
-                        <i class="bi bi-check-circle-fill me-1"></i>READY FOR TESTING
+                    {% if pattern_availability and pattern_availability.available %}
+                    <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-50 px-2 py-1">
+                        <i class="bi bi-diagram-3-fill me-1"></i>HAND PATTERNS READY ({{ pattern_availability.total_stored_patterns }} patterns &bull; {{ pattern_availability.trained_classes|length }} classes)
                     </span>
                     {% else %}
-                    <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25 px-2 py-1">
-                        <i class="bi bi-exclamation-triangle-fill me-1"></i>NO TRAINED MODEL AVAILABLE
+                    <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-50 px-2 py-1">
+                        <i class="bi bi-exclamation-triangle me-1"></i>HAND PATTERNS NOT TRAINED
+                    </span>
+                    {% endif %}
+                    {% if availability.available %}
+                    <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25 px-2 py-1">
+                        <i class="bi bi-check-circle-fill me-1"></i>CNN READY
+                    </span>
+                    {% else %}
+                    <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary border-opacity-25 px-2 py-1">
+                        CNN NOT TRAINED
                     </span>
                     {% endif %}
                 </div>
-                <p class="text-secondary small m-0">Inference Studio: Test image uploads, frame-based video evaluation, dataset metrics, and live camera with real-time speaker audio.</p>
+                <p class="text-secondary small m-0">Inference Studio: ISL Hand Landmark Pattern Recognition (Static &amp; Temporal DTW) &amp; Custom CNN with editable Sign-to-Text and Text-to-Speech.</p>
+                <!-- Honest Trained Model Metadata Strip (Section 1) -->
+                <div class="d-flex flex-wrap align-items-center gap-3 mt-2 pt-2 border-top border-secondary border-opacity-25 small text-secondary" style="font-size: 0.74rem;">
+                    <span><strong class="text-light">Dataset Version:</strong> <code class="text-info">{{ pattern_availability.pattern_version if pattern_availability and pattern_availability.available else 'landmark_pattern_v1' }}</code></span>
+                    <span><strong class="text-light">Trained Signs:</strong> {{ (pattern_availability.trained_classes|length) if pattern_availability and pattern_availability.available else 0 }}</span>
+                    <span><strong class="text-light">Valid Patterns:</strong> {{ pattern_availability.total_stored_patterns if pattern_availability and pattern_availability.available else 0 }}</span>
+                    <span><strong class="text-light">Dynamic Video Sequences:</strong> {{ pattern_availability.total_dynamic_sequences if pattern_availability and pattern_availability.available else 0 }}</span>
+                    <span><strong class="text-light">Trained At:</strong> {{ (pattern_availability.trained_at[:19].replace('T', ' ') ~ ' UTC') if pattern_availability and pattern_availability.trained_at else 'Not trained yet' }}</span>
+                    <span><strong class="text-light">Held-Out Accuracy:</strong>
+                        {% if pattern_availability and pattern_availability.evaluation and pattern_availability.evaluation.can_evaluate and pattern_availability.evaluation.models.KNN %}
+                            <span class="text-success fw-bold">{{ (pattern_availability.evaluation.models.KNN.accuracy * 100)|round(1) }}%</span>
+                        {% else %}
+                            <span class="text-warning">N/A (Need &ge;2 samples/sign)</span>
+                        {% endif %}
+                    </span>
+                </div>
             </div>
 
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button id="btnTrainLandmarkPatterns" class="btn btn-info text-dark fw-bold d-flex align-items-center gap-2" onclick="trainLandmarkPatterns()">
+                    <i class="bi bi-diagram-3-fill"></i>
+                    <span>Extract &amp; Train Landmark Patterns</span>
+                </button>
                 <button id="btnTriggerTrainModal" class="btn btn-outline-primary d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#trainModelModal">
                     <i class="bi bi-lightning-charge-fill"></i>
-                    <span>Train / Re-Train Model</span>
+                    <span>Train / Re-Train CNN</span>
                 </button>
             </div>
         </div>
@@ -165,6 +240,11 @@
                     <i class="bi bi-clock-history me-2 text-warning"></i>Test History
                 </button>
             </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link text-secondary fw-semibold py-3 px-4 rounded-0 border-0" id="tab-diagnostics-btn" data-bs-toggle="tab" data-bs-target="#tab-diagnostics" type="button" role="tab" onclick="loadModelDiagnosticsTelemetry()">
+                    <i class="bi bi-cpu-fill me-2 text-info"></i>Model Diagnostics
+                </button>
+            </li>
         </ul>
     </div>
 
@@ -202,8 +282,8 @@
                                     <option value="">-- Choose Sample --</option>
                                     {% for s in samples %}
                                     {% if s.media_type == 'IMAGE' %}
-                                    <option value="{{ s.id }}" data-url="{{ s.media_url }}" data-label="{{ s.label }}" data-participant="{{ s.participant_id }}">
-                                        {{ s.label }} &bull; {{ s.participant_id }} ({{ s.created_at.strftime('%Y-%m-%d %H:%M') if s.created_at else '' }})
+                                    <option value="{{ s.id }}" data-url="{{ s.media_url }}" data-label="{{ s.sign_meaning or s.label }}" data-participant="{{ s.participant_id }}">
+                                        {{ s.sign_meaning or s.label }} {% if s.sign_meaning and s.sign_meaning != s.label %}({{ s.label }}){% endif %} &bull; {{ s.participant_id }} ({{ s.created_at.strftime('%Y-%m-%d %H:%M') if s.created_at else '' }})
                                     </option>
                                     {% endif %}
                                     {% endfor %}
@@ -219,8 +299,25 @@
                                 </div>
                             </div>
 
+                            <!-- Recognition Method Selector (Image Test) -->
+                            <div class="mb-3">
+                                <label class="form-label text-info small fw-bold mb-1">
+                                    <i class="bi bi-diagram-3-fill me-1"></i>Recognition Method
+                                </label>
+                                <select id="imageRecognitionMethodSelect" class="form-select form-select-sm bg-surface border-info border-opacity-50 text-white">
+                                    {% set pat_ready = pattern_availability and pattern_availability.available %}
+                                    {% set cnn_ready = availability and availability.available %}
+                                    <option value="KNN" {% if pat_ready %}selected{% else %}disabled{% endif %}>Hand Landmark Pattern — KNN {% if pat_ready %}(Recommended Default){% else %}(Not Trained){% endif %}</option>
+                                    <option value="SVM" {% if not pat_ready %}disabled{% endif %}>Hand Landmark Pattern — SVM {% if not pat_ready %}(Not Trained){% endif %}</option>
+                                    <option value="DECISION_TREE" {% if not pat_ready %}disabled{% endif %}>Hand Landmark Pattern — Decision Tree {% if not pat_ready %}(Not Trained){% endif %}</option>
+                                    <option value="PATTERN_MATCHING" {% if not pat_ready %}disabled{% endif %}>Pattern Distance Matching {% if not pat_ready %}(Not Trained){% endif %}</option>
+                                    <option value="CNN" {% if not pat_ready and cnn_ready %}selected{% endif %} {% if not cnn_ready %}disabled{% endif %}>Custom CNN — Image Classification {% if not cnn_ready %}(Not Trained){% endif %}</option>
+                                    <option value="COMPARE_ALL" {% if not pat_ready %}disabled{% endif %}>Compare All Models {% if not pat_ready %}(Train Patterns First){% endif %}</option>
+                                </select>
+                            </div>
+
                             <button id="btnRunImageTest" class="btn btn-primary w-100 py-2 fw-semibold" onclick="executeImageTest()">
-                                <i class="bi bi-cpu-fill me-2"></i>Run PyTorch Inference
+                                <i class="bi bi-cpu-fill me-2"></i>Run Sign Recognition
                             </button>
                         </div>
                     </div>
@@ -281,9 +378,33 @@
                                     </div>
 
                                     <!-- Top 3 Probability Breakdown -->
-                                    <h6 class="text-secondary small fw-semibold text-uppercase mb-2">Softmax Class Probabilities (Top-3)</h6>
+                                    <h6 class="text-secondary small fw-semibold text-uppercase mb-2">Class Probabilities / Similarities (Top-3)</h6>
                                     <div id="topPredictionsBars" class="d-flex flex-column gap-2 mb-3">
                                         <!-- Rendered dynamically -->
+                                    </div>
+
+                                    <!-- Image Test: Closest Stored Patterns -->
+                                    <div id="imageClosestPatternsSection" class="d-none mb-3">
+                                        <h6 class="text-info small fw-semibold text-uppercase mb-2"><i class="bi bi-intersect me-1"></i>Closest Stored Hand Patterns</h6>
+                                        <div id="imageClosestPatternsList" class="d-flex flex-column gap-1"></div>
+                                    </div>
+
+                                    <!-- Image Test: Compare All Models Table -->
+                                    <div id="imageComparisonSection" class="d-none mb-3">
+                                        <h6 class="text-warning small fw-semibold text-uppercase mb-2"><i class="bi bi-table me-1"></i>CNN vs Hand Landmark Model Comparison</h6>
+                                        <div class="table-responsive border border-secondary border-opacity-25 rounded">
+                                            <table class="table table-dark table-sm align-middle mb-0" style="font-size: 0.78rem;">
+                                                <thead class="text-secondary">
+                                                    <tr>
+                                                        <th>Recognition Method</th>
+                                                        <th>Prediction</th>
+                                                        <th>Confidence</th>
+                                                        <th>Time</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="imageComparisonTableBody"></tbody>
+                                            </table>
+                                        </div>
                                     </div>
 
                                     <!-- Manual Speak Button -->
@@ -548,31 +669,71 @@
             </div>
 
             <!-- ============================================================== -->
-            <!-- TAB 4: LIVE CAMERA TESTING STUDIO WITH TEXT-TO-SPEECH -->
+            <!-- TAB 4: DYNAMIC LIVE CAMERA STUDIO & REAL-TIME RECOGNITION -->
             <!-- ============================================================== -->
             <div class="tab-pane fade" id="tab-live" role="tabpanel">
+                <!-- Recognition Method & Hand Orientation Control Bar -->
+                <div class="card bg-dark border-info border-opacity-50 p-3 mb-4 shadow-sm">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-md-5">
+                            <label class="form-label text-info small fw-bold mb-1">
+                                <i class="bi bi-diagram-3-fill me-1"></i>Recognition Method (Hand Pattern vs CNN)
+                            </label>
+                            <select id="liveRecognitionMethodSelect" class="form-select form-select-sm bg-surface border-info border-opacity-50 text-white fw-semibold" onchange="onLiveMethodChange(this.value)">
+                                {% set pat_ready = pattern_availability and pattern_availability.available %}
+                                {% set cnn_ready = availability and availability.available %}
+                                <option value="KNN" {% if pat_ready %}selected{% else %}disabled{% endif %}>Hand Landmark Pattern — KNN {% if pat_ready %}(Default){% else %}(Not Trained){% endif %}</option>
+                                <option value="SVM" {% if not pat_ready %}disabled{% endif %}>Hand Landmark Pattern — SVM {% if not pat_ready %}(Not Trained){% endif %}</option>
+                                <option value="DECISION_TREE" {% if not pat_ready %}disabled{% endif %}>Hand Landmark Pattern — Decision Tree {% if not pat_ready %}(Not Trained){% endif %}</option>
+                                <option value="PATTERN_MATCHING" {% if not pat_ready %}disabled{% endif %}>Pattern Distance Matching {% if not pat_ready %}(Not Trained){% endif %}</option>
+                                <option value="CNN" {% if not pat_ready and cnn_ready %}selected{% endif %} {% if not cnn_ready %}disabled{% endif %}>Custom CNN — Image Classification {% if not cnn_ready %}(Not Trained){% endif %}</option>
+                                <option value="COMPARE_ALL" {% if not pat_ready %}disabled{% endif %}>Compare All Models {% if not pat_ready %}(Train Patterns First){% endif %}</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label text-secondary small fw-bold mb-1">
+                                <i class="bi bi-hand-index-thumb me-1"></i>Hand Selection
+                            </label>
+                            <select id="liveHandSelectionSelect" class="form-select form-select-sm bg-surface border-secondary border-opacity-50 text-white">
+                                <option value="Auto" selected>Auto (Either Hand)</option>
+                                <option value="Right">Physical Right Hand</option>
+                                <option value="Left">Physical Left Hand</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 d-flex flex-column justify-content-end">
+                            <div class="form-check form-switch mt-md-3">
+                                <input class="form-check-input" type="checkbox" id="liveSelfieMirrorToggle" checked>
+                                <label class="form-check-label text-light small fw-semibold" for="liveSelfieMirrorToggle">
+                                    Selfie Camera Mirror Correction
+                                </label>
+                            </div>
+                            <small class="text-secondary" style="font-size: 0.7rem;">Maps front webcam mirror handedness to true physical Left/Right hand</small>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="row g-4">
-                    <!-- Left: Camera Viewport -->
-                    <div class="col-lg-7">
-                        <div class="card bg-dark border-secondary border-opacity-25 p-3 shadow-sm">
+                    <!-- Left Column: Live Camera & Hand Tracking Viewfinder -->
+                    <div class="col-lg-6">
+                        <div class="card bg-dark border-secondary border-opacity-25 p-3 shadow-sm h-100 d-flex flex-column">
                             <div class="d-flex align-items-center justify-content-between mb-3">
                                 <div class="d-flex align-items-center gap-2">
                                     <i class="bi bi-webcam-fill text-danger fs-5"></i>
-                                    <h6 class="m-0 text-white fw-bold">Live Camera Feed</h6>
+                                    <h6 class="m-0 text-white fw-bold">Live Hand Tracking Viewfinder</h6>
                                 </div>
                                 <div class="d-flex align-items-center gap-2">
                                     <div class="form-check form-switch m-0 d-flex align-items-center gap-1">
                                         <input class="form-check-input" type="checkbox" id="liveToggleLandmarks" checked onchange="toggleLiveLandmarks(this.checked)">
                                         <label class="form-check-label text-secondary small" for="liveToggleLandmarks">Landmarks</label>
                                     </div>
-                                    <select id="liveCameraSelector" class="form-select form-select-sm bg-surface border-secondary text-white w-auto" style="max-width: 170px;">
+                                    <select id="liveCameraSelector" class="form-select form-select-sm bg-surface border-secondary text-white w-auto" style="max-width: 160px;">
                                         <option value="">Default Camera</option>
                                     </select>
                                 </div>
                             </div>
 
-                            <!-- Video Element Container -->
-                            <div class="video-viewport d-flex align-items-center justify-content-center mb-3 position-relative" style="min-height: 420px;">
+                            <!-- Video Viewport -->
+                            <div class="video-viewport d-flex align-items-center justify-content-center mb-3 position-relative" style="min-height: 400px;">
                                 <span id="liveStatusOverlay" class="badge bg-secondary camera-overlay-badge">
                                     Camera Off
                                 </span>
@@ -585,40 +746,114 @@
 
                                 <div id="liveOffPlaceholder" class="text-center text-secondary p-5">
                                     <i class="bi bi-camera-video-off fs-1 d-block mb-2 opacity-50"></i>
-                                    <p class="m-0">Camera stream is stopped.</p>
-                                    <small class="text-secondary">Click "Start Live Testing" to begin real-time sign recognition with automatic hand localization.</small>
+                                    <p class="m-0 fw-semibold text-light">Camera stream is stopped.</p>
+                                    <small class="text-secondary">Click "Start Live Studio" to begin real-time sign recognition, intelligent fingerspelling word formation, and sign-to-speech.</small>
                                 </div>
                             </div>
 
-                            <!-- Camera Start/Stop Controls -->
-                            <div class="d-flex gap-2">
-                                <button id="btnStartLiveCamera" class="btn btn-primary flex-grow-1 py-2 fw-semibold" onclick="startLiveCamera()">
-                                    <i class="bi bi-play-circle-fill me-2"></i>Start Live Testing
+                            <!-- Camera & Studio Controls Toolbar -->
+                            <div class="d-flex flex-wrap gap-2 mb-3">
+                                <button id="btnStartLiveCamera" class="btn btn-primary flex-grow-1 py-2 fw-semibold d-flex align-items-center justify-content-center gap-2" onclick="startLiveCamera()">
+                                    <i class="bi bi-play-circle-fill fs-5"></i>
+                                    <span>Start Live Studio</span>
                                 </button>
-                                <button id="btnStopLiveCamera" class="btn btn-danger py-2 fw-semibold d-none" onclick="stopLiveCamera()">
-                                    <i class="bi bi-stop-circle-fill me-2"></i>Stop Camera
+                                <button id="btnStopLiveCamera" class="btn btn-danger py-2 fw-semibold d-none align-items-center gap-2" onclick="stopLiveCamera()">
+                                    <i class="bi bi-stop-circle-fill"></i>
+                                    <span>Stop Camera</span>
                                 </button>
+                                <button id="btnPauseResumeRecog" class="btn btn-outline-warning py-2 fw-semibold d-none align-items-center gap-2" onclick="toggleRecognitionPause()">
+                                    <i class="bi bi-pause-circle-fill" id="pauseResumeIcon"></i>
+                                    <span id="pauseResumeText">Pause Recog</span>
+                                </button>
+                                <button id="btnToggleMute" class="btn btn-outline-info py-2 fw-semibold d-flex align-items-center gap-2" onclick="toggleMuteSpeaker()">
+                                    <i class="bi bi-volume-up-fill" id="muteIcon"></i>
+                                    <span id="muteBtnText">Mute</span>
+                                </button>
+                                <button id="btnTestSpeech" class="btn btn-success py-2 fw-semibold d-flex align-items-center gap-2" onclick="testSpeechSystem()" title="Test browser Text-to-Speech independently of recognition">
+                                    <i class="bi bi-megaphone-fill"></i>
+                                    <span>TEST SPEECH</span>
+                                </button>
+                            </div>
+
+                            <!-- Model Input (224x224 Hand Crop) Preview Card -->
+                            <div class="card bg-black border-secondary border-opacity-50 p-2 mb-3">
+                                <div class="d-flex align-items-center justify-content-between mb-1">
+                                    <span class="small text-secondary fw-semibold" style="font-size: 0.72rem;">Model Input (224x224 Hand Crop)</span>
+                                    <span id="liveHandPresenceBadge" class="badge bg-secondary" style="font-size: 0.65rem;">IDLE</span>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <img id="liveActualInputImg" src="" alt="Hand Crop" class="rounded border border-secondary border-opacity-50 d-none" style="width: 50px; height: 50px; object-fit: cover;">
+                                    <span id="liveActualInputPlaceholder" class="text-secondary small" style="font-size: 0.7rem;">Hand crop preview appears during live inference</span>
+                                    <div class="flex-grow-1 small text-secondary" style="font-size: 0.7rem;" id="liveHandGateMetrics"></div>
+                                </div>
+                            </div>
+
+                            <!-- Dynamic Hand Pattern Analysis Panel (Requirement 8) -->
+                            <div class="card bg-surface border-info border-opacity-50 p-3 rounded-3 shadow-sm mt-auto" id="liveHandPatternAnalysisCard">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="small text-white fw-bold d-flex align-items-center gap-2">
+                                        <i class="bi bi-fingerprint text-info fs-5"></i>
+                                        <span>Hand Pattern Analysis (landmark_pattern_v1)</span>
+                                    </span>
+                                    <span class="badge bg-dark border border-info border-opacity-50 text-info" id="patternHandednessBadge">Waiting...</span>
+                                </div>
+
+                                <div class="row g-2 align-items-center mb-3">
+                                    <!-- Normalized 21-Landmark Hand Pattern Skeleton Mini-Canvas -->
+                                    <div class="col-4 text-center">
+                                        <div class="bg-black border border-secondary border-opacity-50 rounded p-1">
+                                            <canvas id="normalizedPatternCanvas" width="130" height="130" style="width: 100%; max-width: 130px; height: auto;"></canvas>
+                                        </div>
+                                        <small class="text-secondary d-block mt-1" style="font-size: 0.68rem;">Normalized Pattern</small>
+                                    </div>
+
+                                    <!-- Live Finger Extension Bars & Orientation -->
+                                    <div class="col-8">
+                                        <div class="d-flex flex-column gap-1" id="liveFingerExtensionsContainer" style="font-size: 0.72rem;">
+                                            <span class="text-secondary fst-italic">Show hand to inspect finger extensions &amp; joint angles...</span>
+                                        </div>
+                                        <div class="mt-2 pt-1 border-top border-secondary border-opacity-25 text-secondary" style="font-size: 0.69rem;" id="liveGeometrySummaryText">
+                                            Thumb distances &amp; palm orientation update live...
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Closest Stored Training Patterns -->
+                                <div class="border-top border-secondary border-opacity-25 pt-2">
+                                    <div class="d-flex align-items-center justify-content-between mb-1">
+                                        <span class="small text-info fw-bold" style="font-size: 0.74rem;"><i class="bi bi-intersect me-1"></i>Closest Stored Training Patterns</span>
+                                        <span class="text-secondary" style="font-size: 0.68rem;" id="liveActiveMethodLabel">Method: KNN</span>
+                                    </div>
+                                    <div id="liveClosestPatternsContainer" class="d-flex flex-column gap-1" style="font-size: 0.75rem;">
+                                        <span class="text-secondary small fst-italic">Real similarity scores against stored dataset patterns will appear here...</span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Right: Prediction & Text-To-Speech Output -->
-                    <div class="col-lg-5">
-                        <div class="card bg-dark border-secondary border-opacity-25 p-3 shadow-sm h-100 d-flex flex-column">
-                            <h6 class="text-white fw-bold mb-3 d-flex align-items-center justify-content-between">
-                                <span><i class="bi bi-soundwave me-2 text-primary"></i>Live Speech & Recognition</span>
-                                <span id="ttsAudioIndicator" class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25 d-none audio-wave-pulse">
-                                    <i class="bi bi-volume-up-fill me-1"></i>VOICE ON
-                                </span>
-                            </h6>
+                    <!-- Right Column: Live Prediction, Word Buffer, Probabilities & Speech -->
+                    <div class="col-lg-6">
+                        <div class="card bg-dark border-secondary border-opacity-25 p-3 shadow-sm h-100 d-flex flex-column gap-3">
+                            <!-- Real-Time Recognized Sign Box -->
+                            <div class="prediction-box bg-surface border border-secondary border-opacity-50 p-3 text-center position-relative">
+                                <div class="d-flex align-items-center justify-content-between w-100 mb-1 px-2 flex-wrap gap-1">
+                                    <span class="badge bg-dark border border-secondary border-opacity-50 text-secondary small" id="liveSignTypeBadge">
+                                        <i class="bi bi-translate me-1"></i>RECOGNITION: IDLE
+                                    </span>
+                                    <span id="liveSpeechStatusBadge" class="badge bg-dark border border-secondary border-opacity-50 text-secondary small">
+                                        <i class="bi bi-volume-up me-1"></i>SPEECH: IDLE
+                                    </span>
+                                    <span id="ttsAudioIndicator" class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25 d-none audio-wave-pulse">
+                                        <i class="bi bi-volume-up-fill me-1"></i>SPEAKING
+                                    </span>
+                                </div>
 
-                            <!-- Real-Time Stabilized Prediction Display -->
-                            <div class="prediction-box bg-surface border border-secondary border-opacity-50 p-3 text-center mb-3">
-                                <small class="text-secondary text-uppercase fw-semibold mb-1" style="font-size: 0.75rem;">Live Prediction</small>
-                                <div id="livePredictedClass" class="prediction-value text-white">IDLE</div>
-                                <div id="liveOutputTextDisplay" class="text-info small fw-bold mt-1" style="min-height: 1.2rem;"></div>
-                                
-                                <div id="liveConfidenceContainer" class="d-flex align-items-center justify-content-center gap-2 mt-1">
+                                <div id="livePredictedClass" class="prediction-value text-white my-1">IDLE</div>
+                                <div id="liveOutputTextDisplay" class="text-info small fw-bold" style="min-height: 1.2rem;"></div>
+                                <div id="liveInsufficientDataWarn" class="small text-warning mt-1 d-none" style="font-size: 0.72rem;"></div>
+
+                                <div id="liveConfidenceContainer" class="d-flex align-items-center justify-content-center flex-wrap gap-2 mt-2">
                                     <span class="badge bg-secondary bg-opacity-50 text-light">
                                         Confidence: <span id="liveConfidenceText">--%</span>
                                     </span>
@@ -628,56 +863,215 @@
                                 </div>
                             </div>
 
-                            <!-- Hand Gate & Actual Model Input (224x224) Live Preview -->
-                            <div class="card bg-black border-secondary border-opacity-50 p-2 mb-3">
-                                <div class="d-flex align-items-center justify-content-between mb-1">
-                                    <span class="small text-secondary fw-semibold" style="font-size: 0.72rem;">Actual Model Input (224x224 Hand Crop)</span>
-                                    <span id="liveHandPresenceBadge" class="badge bg-secondary" style="font-size: 0.65rem;">IDLE</span>
-                                </div>
-                                <div class="d-flex align-items-center gap-2">
-                                    <img id="liveActualInputImg" src="" alt="Hand Crop" class="rounded border border-secondary border-opacity-50 d-none" style="width: 56px; height: 56px; object-fit: cover;">
-                                    <span id="liveActualInputPlaceholder" class="text-secondary small" style="font-size: 0.7rem;">Hand crop preview appears during live inference</span>
-                                    <div class="flex-grow-1 small text-secondary" style="font-size: 0.7rem;" id="liveHandGateMetrics"></div>
-                                </div>
-                            </div>
-
-                            <!-- Manual Speak Action -->
-                            <div class="mb-3">
-                                <button class="btn btn-outline-primary w-100 py-2 d-flex align-items-center justify-content-center gap-2 fw-semibold" onclick="speakCurrentLivePrediction()">
-                                    <i class="bi bi-megaphone-fill fs-5"></i>
-                                    <span>🔊 Speak Recognized Sign</span>
-                                </button>
-                            </div>
-
-                            <!-- Confidence Threshold & Stabilization Configuration -->
-                            <div class="card bg-surface border-secondary border-opacity-25 p-3 mb-3">
-                                <div class="d-flex align-items-center justify-content-between mb-1">
-                                    <label class="form-label small text-secondary fw-semibold m-0">Confidence Threshold</label>
-                                    <span class="text-primary small fw-bold" id="thresholdValueLabel">70%</span>
-                                </div>
-                                <input type="range" class="form-range" min="40" max="95" value="70" id="confThresholdSlider" oninput="document.getElementById('thresholdValueLabel').innerText = this.value + '%'">
-                                <small class="text-secondary" style="font-size: 0.72rem;">Predictions below this threshold will report "UNCERTAIN" to avoid false positives.</small>
-                            </div>
-
-                            <!-- Text-To-Speech Settings -->
-                            <div class="card bg-surface border-secondary border-opacity-25 p-3 mt-auto">
-                                <div class="d-flex align-items-center justify-content-between mb-2">
-                                    <span class="small text-white fw-semibold">Auto-Voice Speaker Output</span>
+                            <!-- Editable Sign-to-Text Sentence Buffer (Section 4) -->
+                            <div class="card bg-surface border-primary border-opacity-50 p-3 rounded-3 shadow-sm">
+                                <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
+                                    <span class="small text-white fw-bold d-flex align-items-center gap-2">
+                                        <i class="bi bi-chat-left-text-fill text-success"></i>
+                                        <span>Sign-to-Text Sentence Builder (Editable)</span>
+                                    </span>
                                     <div class="form-check form-switch m-0">
-                                        <input class="form-check-input" type="checkbox" id="ttsVoiceToggle" checked>
+                                        <input class="form-check-input" type="checkbox" id="autoSpeakOnRecognizeToggle" checked>
+                                        <label class="form-check-label text-info small fw-semibold" for="autoSpeakOnRecognizeToggle">Auto-Speak Sign</label>
                                     </div>
                                 </div>
-                                <div class="row g-2 pt-1">
+
+                                <!-- Editable Recognized Text / Sentence Output -->
+                                <textarea id="liveSentenceTextInput" class="form-control bg-black border-secondary border-opacity-50 text-white fw-semibold fs-5 mb-2" rows="2" placeholder="Recognized signs (e.g. A, B, HELP) appear here. You can edit or type corrections directly..." oninput="onManualSentenceEdit()"></textarea>
+
+                                <!-- Direct Buffer & Speech Controls -->
+                                <div class="d-flex flex-wrap gap-2 pt-1">
+                                    <button class="btn btn-sm btn-outline-info d-flex align-items-center gap-1" onclick="insertManualSpace()" title="Insert space">
+                                        <i class="bi bi-space"></i>
+                                        <span>Space</span>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-warning d-flex align-items-center gap-1" onclick="undoLastSentenceItem()" title="Delete last character / sign">
+                                        <i class="bi bi-backspace"></i>
+                                        <span>Backspace</span>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger d-flex align-items-center gap-1" onclick="clearSentenceHistory()" title="Clear entire sentence">
+                                        <i class="bi bi-trash"></i>
+                                        <span>Clear</span>
+                                    </button>
+                                    <button class="btn btn-sm btn-primary flex-grow-1 d-flex align-items-center justify-content-center gap-1 fw-semibold" onclick="speakFullSentence()">
+                                        <i class="bi bi-volume-up-fill"></i>
+                                        <span>Speak Sentence</span>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-success d-flex align-items-center gap-1" onclick="speakCurrentLivePrediction()" title="Speak current sign">
+                                        <i class="bi bi-megaphone"></i>
+                                        <span>Speak Current</span>
+                                    </button>
+                                </div>
+                                <small class="text-secondary d-block mt-2" style="font-size: 0.7rem;">
+                                    Held signs do not repeat automatically. Lower your hand or switch signs for the next gesture. Edit text above anytime before speaking.
+                                </small>
+                            </div>
+
+                            <!-- Real-Time Model Class Probabilities -->
+                            <div class="card bg-surface border-secondary border-opacity-25 p-3 rounded-3 shadow-sm">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="small text-white fw-bold d-flex align-items-center gap-2">
+                                        <i class="bi bi-bar-chart-fill text-primary"></i>
+                                        <span>Class Probabilities &amp; Match Scores</span>
+                                    </span>
+                                    <span class="badge bg-dark border border-secondary border-opacity-50 text-info small" id="liveDiagnosticsArchBadge">Hand Pattern &bull; landmark_pattern_v1</span>
+                                </div>
+                                <div id="liveClassProbabilitiesContainer" class="d-flex flex-column gap-2 mb-2">
+                                    <span class="text-secondary small fst-italic">Probability distribution updates in real-time as camera frames are evaluated...</span>
+                                </div>
+                                <div class="d-flex align-items-center justify-content-between pt-2 border-top border-secondary border-opacity-25 small text-secondary" style="font-size: 0.72rem;">
+                                    <span><i class="bi bi-stopwatch me-1"></i>Latency: <strong class="text-info" id="liveLatencyText">-- ms</strong></span>
+                                    <span><i class="bi bi-activity me-1"></i>Frame Rate: <strong class="text-success" id="liveFpsText">-- FPS</strong></span>
+                                    <span><i class="bi bi-shield-check me-1"></i>Gate: <strong class="text-light" id="liveDetectionMethodText">MediaPipe</strong></span>
+                                </div>
+                            </div>
+
+                            <!-- CNN vs Hand Landmark Models Live Comparison Table (Requirement 9) -->
+                            <div class="card bg-surface border-warning border-opacity-50 p-3 rounded-3 shadow-sm d-none" id="liveModelComparisonCard">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="small text-white fw-bold d-flex align-items-center gap-2">
+                                        <i class="bi bi-table text-warning"></i>
+                                        <span>Live Model Comparison (CNN vs Landmark Patterns)</span>
+                                    </span>
+                                    <span class="badge bg-warning bg-opacity-25 text-warning small">Same Hand Frame</span>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-dark table-sm align-middle mb-1" style="font-size: 0.74rem;">
+                                        <thead class="text-secondary">
+                                            <tr>
+                                                <th>Method</th>
+                                                <th>Prediction</th>
+                                                <th>Confidence</th>
+                                                <th>Time</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="liveComparisonTableBody"></tbody>
+                                    </table>
+                                </div>
+                                <small class="text-secondary" style="font-size: 0.68rem;">
+                                    CNN evaluates raw 224&times;224 hand RGB pixels; KNN, SVM, Decision Tree &amp; Pattern Matching evaluate invariant 122-D normalized landmark geometry.
+                                </small>
+                            </div>
+
+                            <!-- Live Studio Tuning & Full Speech Controls (Section 5) -->
+                            <div class="card bg-surface border-secondary border-opacity-25 p-3 mt-auto">
+                                <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
+                                    <span class="small text-white fw-bold"><i class="bi bi-sliders me-1 text-warning"></i>Recognition &amp; Text-to-Speech Controls</span>
+                                    <div class="btn-group btn-group-sm">
+                                        <button class="btn btn-outline-secondary py-0 px-2" style="font-size: 0.7rem;" onclick="pauseSpeechSystem()" title="Pause speech"><i class="bi bi-pause-fill"></i> Pause</button>
+                                        <button class="btn btn-outline-secondary py-0 px-2" style="font-size: 0.7rem;" onclick="resumeSpeechSystem()" title="Resume speech"><i class="bi bi-play-fill"></i> Resume</button>
+                                        <button class="btn btn-outline-danger py-0 px-2" style="font-size: 0.7rem;" onclick="stopAndClearSpeechQueue()" title="Stop speech and clear queue"><i class="bi bi-stop-fill"></i> Stop / Clear</button>
+                                    </div>
+                                </div>
+                                <div class="row g-2">
                                     <div class="col-6">
-                                        <label class="form-label text-secondary small mb-1">Speech Rate: <span id="rateVal">1.0</span>x</label>
-                                        <input type="range" class="form-range" min="0.6" max="1.6" step="0.1" value="1.0" id="ttsRateSlider" oninput="document.getElementById('rateVal').innerText = this.value">
+                                        <label class="form-label text-secondary small mb-1" style="font-size: 0.72rem;">Confidence Gate: <span id="thresholdValueLabel" class="text-primary fw-bold">55%</span></label>
+                                        <input type="range" class="form-range" min="35" max="95" value="55" id="confThresholdSlider" oninput="document.getElementById('thresholdValueLabel').innerText = this.value + '%'">
                                     </div>
                                     <div class="col-6">
-                                        <label class="form-label text-secondary small mb-1">Cooldown: <span id="cooldownVal">3.0</span>s</label>
-                                        <input type="range" class="form-range" min="1.0" max="6.0" step="0.5" value="3.0" id="ttsCooldownSlider" oninput="document.getElementById('cooldownVal').innerText = this.value">
+                                        <label class="form-label text-secondary small mb-1" style="font-size: 0.72rem;">Speech Rate: <span id="rateVal" class="text-light fw-bold">1.0x</span></label>
+                                        <input type="range" class="form-range" min="0.6" max="1.6" step="0.1" value="1.0" id="ttsRateSlider" oninput="document.getElementById('rateVal').innerText = this.value + 'x'">
+                                    </div>
+                                    <div class="col-5">
+                                        <label class="form-label text-secondary small mb-1" style="font-size: 0.72rem;">Speech Language</label>
+                                        <select id="ttsLanguageSelect" class="form-select form-select-sm bg-dark border-secondary border-opacity-50 text-white" style="font-size: 0.74rem;" onchange="populateVoiceDropdown()">
+                                            <option value="en-IN" selected>English (India — en-IN)</option>
+                                            <option value="en-US">English (US — en-US)</option>
+                                            <option value="en-GB">English (UK — en-GB)</option>
+                                            <option value="hi-IN">Hindi (India — hi-IN)</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-7">
+                                        <label class="form-label text-secondary small mb-1" style="font-size: 0.72rem;">Browser Voice</label>
+                                        <select id="ttsVoiceSelect" class="form-select form-select-sm bg-dark border-secondary border-opacity-50 text-white" style="font-size: 0.74rem;">
+                                            <option value="">Auto-Select Best Voice</option>
+                                        </select>
                                     </div>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Real 8-Stage Pipeline Diagnostic Panel & Technical Event Log (Section 2 & 5) -->
+                <div class="card bg-dark border-warning border-opacity-50 mt-4 shadow-sm" id="livePipelineDiagnosticsPanel">
+                    <div class="card-header bg-surface border-bottom border-warning border-opacity-25 py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-activity text-warning"></i>
+                            <strong class="text-warning small text-uppercase" style="letter-spacing: 0.5px;">Live End-to-End Pipeline Diagnostics (8 Stages)</strong>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <button class="btn btn-outline-warning btn-sm py-0 px-2" type="button" data-bs-toggle="collapse" data-bs-target="#pipelineLogCollapse" aria-expanded="false" style="font-size: 0.74rem;">
+                                <i class="bi bi-terminal me-1"></i>Toggle Technical Log
+                            </button>
+                            <button class="btn btn-outline-secondary btn-sm py-0 px-2" type="button" onclick="clearPipelineLog()" style="font-size: 0.74rem;">
+                                Clear Log
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body p-3">
+                        <div class="row g-2 font-monospace" style="font-size: 0.73rem;">
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 bg-black rounded border border-secondary border-opacity-25 h-100">
+                                    <div class="d-flex justify-content-between text-secondary" style="font-size: 0.65rem;"><span>1. CAMERA</span><span id="diagTime_CAMERA">--:--:--</span></div>
+                                    <div id="diagStatus_CAMERA" class="text-secondary fw-bold">CAMERA OFF</div>
+                                    <div id="diagDetail_CAMERA" class="text-secondary text-truncate" style="font-size: 0.66rem;">Waiting for user</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 bg-black rounded border border-secondary border-opacity-25 h-100">
+                                    <div class="d-flex justify-content-between text-secondary" style="font-size: 0.65rem;"><span>2. HAND DETECTION</span><span id="diagTime_HAND">--:--:--</span></div>
+                                    <div id="diagStatus_HAND" class="text-secondary fw-bold">IDLE</div>
+                                    <div id="diagDetail_HAND" class="text-secondary text-truncate" style="font-size: 0.66rem;">No frame processed</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 bg-black rounded border border-secondary border-opacity-25 h-100">
+                                    <div class="d-flex justify-content-between text-secondary" style="font-size: 0.65rem;"><span>3. LANDMARKS</span><span id="diagTime_LANDMARKS">--:--:--</span></div>
+                                    <div id="diagStatus_LANDMARKS" class="text-secondary fw-bold">0 / 21</div>
+                                    <div id="diagDetail_LANDMARKS" class="text-secondary text-truncate" style="font-size: 0.66rem;">Waiting</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 bg-black rounded border border-secondary border-opacity-25 h-100">
+                                    <div class="d-flex justify-content-between text-secondary" style="font-size: 0.65rem;"><span>4. FEATURES</span><span id="diagTime_FEATURES">--:--:--</span></div>
+                                    <div id="diagStatus_FEATURES" class="text-secondary fw-bold">IDLE</div>
+                                    <div id="diagDetail_FEATURES" class="text-secondary text-truncate" style="font-size: 0.66rem;">122-D landmark_pattern_v1</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 bg-black rounded border border-secondary border-opacity-25 h-100">
+                                    <div class="d-flex justify-content-between text-secondary" style="font-size: 0.65rem;"><span>5. MODEL INFERENCE</span><span id="diagTime_INFERENCE">--:--:--</span></div>
+                                    <div id="diagStatus_INFERENCE" class="text-secondary fw-bold">IDLE</div>
+                                    <div id="diagDetail_INFERENCE" class="text-secondary text-truncate" style="font-size: 0.66rem;">Not run yet</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 bg-black rounded border border-secondary border-opacity-25 h-100">
+                                    <div class="d-flex justify-content-between text-secondary" style="font-size: 0.65rem;"><span>6. PREDICTION</span><span id="diagTime_PREDICTION">--:--:--</span></div>
+                                    <div id="diagStatus_PREDICTION" class="text-secondary fw-bold">NONE</div>
+                                    <div id="diagDetail_PREDICTION" class="text-secondary text-truncate" style="font-size: 0.66rem;">--</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 bg-black rounded border border-secondary border-opacity-25 h-100">
+                                    <div class="d-flex justify-content-between text-secondary" style="font-size: 0.65rem;"><span>7. TEXT OUTPUT</span><span id="diagTime_TEXT">--:--:--</span></div>
+                                    <div id="diagStatus_TEXT" class="text-secondary fw-bold">EMPTY</div>
+                                    <div id="diagDetail_TEXT" class="text-secondary text-truncate" style="font-size: 0.66rem;">Buffer: 0 items</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-2 bg-black rounded border border-secondary border-opacity-25 h-100">
+                                    <div class="d-flex justify-content-between text-secondary" style="font-size: 0.65rem;"><span>8. SPEECH</span><span id="diagTime_SPEECH">--:--:--</span></div>
+                                    <div id="diagStatus_SPEECH" class="text-secondary fw-bold">IDLE</div>
+                                    <div id="diagDetail_SPEECH" class="text-secondary text-truncate" style="font-size: 0.66rem;">Click TEST SPEECH to verify</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Collapsible Live Technical Event Log -->
+                        <div class="collapse mt-3" id="pipelineLogCollapse">
+                            <pre id="pipelineTechLog" class="bg-black text-info border border-secondary border-opacity-25 rounded p-2 m-0" style="max-height: 220px; overflow-y: auto; font-size: 0.72rem; white-space: pre-wrap;">[--:--:--] Pipeline diagnostic log initialized.</pre>
                         </div>
                     </div>
                 </div>
@@ -713,6 +1107,30 @@
                             </tr>
                         </tbody>
                     </table>
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- TAB 6: MODEL DIAGNOSTICS & TELEMETRY -->
+            <!-- ============================================================== -->
+            <div class="tab-pane fade" id="tab-diagnostics" role="tabpanel">
+                <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold text-white m-0"><i class="bi bi-cpu-fill text-info me-2"></i>Model Diagnostics &amp; Telemetry</h5>
+                        <small class="text-secondary">Comprehensive runtime telemetry, checkpoint verification, and dataset distribution.</small>
+                    </div>
+                    <button class="btn btn-outline-info btn-sm d-flex align-items-center gap-1" onclick="loadModelDiagnosticsTelemetry()">
+                        <i class="bi bi-arrow-clockwise"></i>
+                        <span>Refresh Telemetry</span>
+                    </button>
+                </div>
+
+                <!-- Dynamic Diagnostics Container -->
+                <div id="diagnosticsContentContainer">
+                    <div class="text-center py-5 text-secondary">
+                        <span class="spinner-border text-info mb-2"></span>
+                        <p class="m-0 small">Querying model checkpoint and dataset telemetry...</p>
+                    </div>
                 </div>
             </div>
 
@@ -783,10 +1201,84 @@
     let isInferencing = false;
     
     // Prediction stabilization state
-    const STABILIZATION_BUFFER_SIZE = 3;
+    const STABILIZATION_BUFFER_SIZE = 2;
     let predictionHistory = [];
+    let lastEmittedSign = null;
     let lastSpokenSign = null;
     let lastSpokenTime = 0;
+    let liveMediaPipeWarmedUp = false;
+    window._activeSpeechUtterance = null;
+    let cachedSpeechVoices = [];
+
+    function populateVoiceDropdown() {
+        const sel = document.getElementById('ttsVoiceSelect');
+        if (!sel) return;
+        const targetLang = document.getElementById('ttsLanguageSelect')?.value || 'en-IN';
+        const langPrefix = targetLang.split('-')[0].toLowerCase();
+        const prevVal = sel.value;
+
+        sel.innerHTML = '<option value="">Auto-Select Best Voice</option>';
+        const sorted = [...(cachedSpeechVoices || [])].sort((a, b) => {
+            const aExact = a.lang.toLowerCase() === targetLang.toLowerCase() ? 0 : (a.lang.toLowerCase().startsWith(langPrefix) ? 1 : 2);
+            const bExact = b.lang.toLowerCase() === targetLang.toLowerCase() ? 0 : (b.lang.toLowerCase().startsWith(langPrefix) ? 1 : 2);
+            return aExact - bExact;
+        });
+        sorted.forEach(v => {
+            const opt = document.createElement('option');
+            opt.value = v.name;
+            opt.textContent = `${v.name} (${v.lang})`;
+            sel.appendChild(opt);
+        });
+        if (prevVal && [...sel.options].some(o => o.value === prevVal)) {
+            sel.value = prevVal;
+        }
+    }
+
+    function loadSpeechVoices() {
+        if ('speechSynthesis' in window) {
+            cachedSpeechVoices = window.speechSynthesis.getVoices() || [];
+            populateVoiceDropdown();
+        }
+    }
+    if ('speechSynthesis' in window) {
+        loadSpeechVoices();
+        window.speechSynthesis.onvoiceschanged = loadSpeechVoices;
+    }
+
+    function getDiagTimestamp() {
+        const d = new Date();
+        return d.toTimeString().split(' ')[0];
+    }
+
+    function setPipelineStage(stage, statusText, detailText, colorClass = 'text-info') {
+        const stEl = document.getElementById(`diagStatus_${stage}`);
+        const dtEl = document.getElementById(`diagDetail_${stage}`);
+        const tmEl = document.getElementById(`diagTime_${stage}`);
+        if (stEl) {
+            stEl.innerText = statusText;
+            stEl.className = `${colorClass} fw-bold`;
+        }
+        if (dtEl && detailText !== undefined) dtEl.innerText = detailText;
+        if (tmEl) tmEl.innerText = getDiagTimestamp();
+    }
+
+    let _pipelineLogLines = [];
+    function appendPipelineLog(msg) {
+        const line = `[${getDiagTimestamp()}] ${msg}`;
+        _pipelineLogLines.push(line);
+        if (_pipelineLogLines.length > 80) _pipelineLogLines.shift();
+        const pre = document.getElementById('pipelineTechLog');
+        if (pre) {
+            pre.textContent = _pipelineLogLines.join('\n');
+            pre.scrollTop = pre.scrollHeight;
+        }
+    }
+
+    function clearPipelineLog() {
+        _pipelineLogLines = [];
+        const pre = document.getElementById('pipelineTechLog');
+        if (pre) pre.textContent = `[${getDiagTimestamp()}] Technical log cleared.`;
+    }
 
     // -------------------------------------------------------------
     // Image Test Functions
@@ -848,9 +1340,12 @@
             formData.append('sample_id', select.value);
         }
 
+        const methodSel = document.getElementById('imageRecognitionMethodSelect');
+        if (methodSel) formData.append('recognition_method', methodSel.value);
+
         const btn = document.getElementById('btnRunImageTest');
         btn.disabled = true;
-        btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Running PyTorch Inference...`;
+        btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Running Recognition...`;
 
         try {
             const resp = await fetch(`/api/models/${MODEL_ID}/testing/image`, {
@@ -869,7 +1364,42 @@
             alert("Network or server error running inference: " + err.message);
         } finally {
             btn.disabled = false;
-            btn.innerHTML = `<i class="bi bi-cpu-fill me-2"></i>Run PyTorch Inference`;
+            btn.innerHTML = `<i class="bi bi-cpu-fill me-2"></i>Run Sign Recognition`;
+        }
+    }
+
+    async function trainLandmarkPatterns() {
+        const btn = document.getElementById('btnTrainLandmarkPatterns');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Extracting & Training Patterns...`;
+        }
+        try {
+            const resp = await fetch(`/api/models/${MODEL_ID}/testing/train-patterns?auto_backfill=true`, {
+                method: 'POST'
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.success) {
+                alert((data.message || data.detail || "Insufficient training data for hand landmark patterns.") +
+                      (data.audit?.warnings?.length ? "\n\nWarnings:\n- " + data.audit.warnings.join("\n- ") : ""));
+                return;
+            }
+            alert(
+                `Hand Landmark Pattern Classifiers Trained!\n` +
+                `• Pattern Version: ${data.pattern_version} (${data.feature_dimension}-D Geometry)\n` +
+                `• Trained Classes (${data.trained_classes.length}): ${data.trained_classes.join(', ')}\n` +
+                `• Total Valid Stored Patterns: ${data.total_stored_patterns}\n` +
+                (data.untrained_classes?.length ? `• Untrained Classes (0 valid patterns): ${data.untrained_classes.join(', ')}\n` : '') +
+                `• Duration: ${data.duration_seconds}s`
+            );
+            window.location.reload();
+        } catch (err) {
+            alert("Error training landmark patterns: " + err.message);
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="bi bi-diagram-3-fill"></i><span>Extract &amp; Train Landmark Patterns</span>`;
+            }
         }
     }
 
@@ -885,7 +1415,9 @@
         const metricsEl = document.getElementById('imageHandGateMetrics');
 
         if (data.actual_model_input_base64) {
-            actualImg.src = 'data:image/jpeg;base64,' + data.actual_model_input_base64;
+            actualImg.src = data.actual_model_input_base64.startsWith('data:')
+                ? data.actual_model_input_base64
+                : ('data:image/jpeg;base64,' + data.actual_model_input_base64);
             actualImg.classList.remove('d-none');
             placeholder.classList.add('d-none');
         } else {
@@ -893,8 +1425,9 @@
             placeholder.classList.remove('d-none');
         }
 
-        const occ = data.metrics?.occupancy_ratio !== undefined ? (data.metrics.occupancy_ratio * 100).toFixed(1) + '%' : 'N/A';
-        metricsEl.innerText = `Occupancy: ${occ} • Preprocessing: hand_roi_v2`;
+        const methodLabel = data.recognition_method || 'Hand Landmark Pattern';
+        const patVer = data.metrics?.pattern_version || 'landmark_pattern_v1';
+        metricsEl.innerText = `Method: ${methodLabel} • Pipeline: ${patVer}`;
 
         // Expected vs Predicted
         const expectedBanner = document.getElementById('expectedBanner');
@@ -908,37 +1441,83 @@
             expectedBanner.classList.add('d-none');
         }
 
+        // Render Closest Stored Patterns if available
+        const closestSection = document.getElementById('imageClosestPatternsSection');
+        const closestList = document.getElementById('imageClosestPatternsList');
+        const closestPatterns = data.hand_pattern_analysis?.closest_stored_patterns || [];
+        if (closestSection && closestList) {
+            if (closestPatterns.length > 0) {
+                closestSection.classList.remove('d-none');
+                closestList.innerHTML = closestPatterns.slice(0, 3).map((p, idx) => `
+                    <div class="d-flex align-items-center justify-content-between bg-black border border-secondary border-opacity-25 rounded px-2 py-1 small">
+                        <span class="text-white fw-semibold">${idx + 1}. Sign ${p.label} <span class="text-secondary fw-normal">(${p.participant_id})</span></span>
+                        <span class="badge ${idx === 0 ? 'bg-info text-dark' : 'bg-secondary'}">Similarity: ${(p.similarity * 100).toFixed(1)}%</span>
+                    </div>
+                `).join('');
+            } else {
+                closestSection.classList.add('d-none');
+            }
+        }
+
+        // Render Compare All Table if available
+        const compSection = document.getElementById('imageComparisonSection');
+        const compBody = document.getElementById('imageComparisonTableBody');
+        if (compSection && compBody) {
+            if (Array.isArray(data.comparison) && data.comparison.length > 0) {
+                compSection.classList.remove('d-none');
+                compBody.innerHTML = data.comparison.map(row => `
+                    <tr>
+                        <td class="text-light fw-semibold">${row.method}</td>
+                        <td class="${row.prediction === 'UNKNOWN SIGN' ? 'text-warning' : 'text-info fw-bold'}">${row.prediction}</td>
+                        <td class="font-monospace">${(row.confidence * 100).toFixed(1)}%</td>
+                        <td class="text-secondary font-monospace">${row.processing_time_ms} ms</td>
+                    </tr>
+                `).join('');
+            } else {
+                compSection.classList.add('d-none');
+            }
+        }
+
         const pred = data.prediction;
         const outEl = document.getElementById('predictedOutputText');
 
         if (data.status === 'NO_HAND' || !data.hand_present || !pred) {
-            gateBadge.innerText = "NO HAND DETECTED";
+            gateBadge.innerText = "NO HAND";
             gateBadge.className = "badge bg-danger";
 
-            document.getElementById('predictedClassText').innerText = "NO HAND DETECTED";
+            document.getElementById('predictedClassText').innerText = "NO HAND";
             document.getElementById('predictedClassText').className = "prediction-value text-warning";
-            outEl.innerText = "Face/background excluded. Place hand inside calibrated box to recognize signs.";
+            outEl.innerText = "Face/background excluded. No hand detected in image.";
             outEl.classList.remove('d-none');
 
             document.getElementById('confidencePercentText').innerText = "0.0%";
             document.getElementById('latencyMsText').innerText = (data.inference_time_ms || 0) + " ms";
 
             const container = document.getElementById('topPredictionsBars');
-            container.innerHTML = `<div class="alert alert-dark border-secondary border-opacity-50 text-secondary p-2 small m-0"><i class="bi bi-shield-slash me-1 text-warning"></i>Hand Gate intercepted input: No hand present inside the designated signing zone. CNN inference bypassed.</div>`;
+            container.innerHTML = `<div class="alert alert-dark border-secondary border-opacity-50 text-secondary p-2 small m-0"><i class="bi bi-shield-slash me-1 text-warning"></i>Strict Hand Gate: No 21-point hand landmarks detected. Classification bypassed.</div>`;
             return;
         }
 
-        // Hand is present
-        gateBadge.innerText = "HAND CONFIRMED";
-        gateBadge.className = "badge bg-success";
+        if (data.status === 'UNKNOWN_SIGN' || data.is_unknown || pred.class_name === 'UNKNOWN SIGN') {
+            gateBadge.innerText = "UNKNOWN SIGN";
+            gateBadge.className = "badge bg-warning text-dark";
 
-        document.getElementById('predictedClassText').innerText = pred.class_name;
-        document.getElementById('predictedClassText').className = "prediction-value text-primary";
-        if (pred.output_text) {
-            outEl.innerText = `Spoken Meaning: "${pred.output_text}"`;
+            document.getElementById('predictedClassText').innerText = "UNKNOWN SIGN";
+            document.getElementById('predictedClassText').className = "prediction-value text-warning";
+            outEl.innerText = `Hand detected (${pred.handedness || 'Hand'}), but pattern similarity (${((pred.best_pattern_similarity || pred.confidence || 0) * 100).toFixed(1)}%) is below match threshold.`;
             outEl.classList.remove('d-none');
         } else {
-            outEl.classList.add('d-none');
+            gateBadge.innerText = "HAND CONFIRMED";
+            gateBadge.className = "badge bg-success";
+
+            document.getElementById('predictedClassText').innerText = pred.class_name;
+            document.getElementById('predictedClassText').className = "prediction-value text-primary";
+            if (pred.output_text) {
+                outEl.innerText = `Spoken Meaning: "${pred.output_text}" • ${methodLabel}`;
+                outEl.classList.remove('d-none');
+            } else {
+                outEl.classList.add('d-none');
+            }
         }
         document.getElementById('confidencePercentText').innerText = (pred.confidence * 100).toFixed(2) + "%";
         document.getElementById('latencyMsText').innerText = data.inference_time_ms + " ms";
@@ -1294,13 +1873,36 @@
             }
         });
 
+        const isSelfieMirrored = document.getElementById('liveSelfieMirrorToggle')?.checked ?? true;
+        const handFilter = document.getElementById('liveHandSelectionSelect')?.value || 'Auto';
+
+        function mapPhysicalHand(rawLbl) {
+            if (!rawLbl) return 'Right';
+            if (!isSelfieMirrored) return rawLbl;
+            if (rawLbl === 'Left') return 'Right';
+            if (rawLbl === 'Right') return 'Left';
+            return rawLbl;
+        }
+
+        // Respect physical Right/Left hand selection filter if specified
+        if (handFilter === 'Right' || handFilter === 'Left') {
+            for (let idx = 0; idx < results.multiHandLandmarks.length; idx++) {
+                const rLbl = (results.multiHandedness && results.multiHandedness[idx]) ? results.multiHandedness[idx].label : 'Right';
+                if (mapPhysicalHand(rLbl) === handFilter) {
+                    primaryIdx = idx;
+                    break;
+                }
+            }
+        }
+
         const primaryLandmarks = results.multiHandLandmarks[primaryIdx];
-        const handedness = (results.multiHandedness && results.multiHandedness[primaryIdx]) 
-            ? results.multiHandedness[primaryIdx].label : "Hand";
+        const rawHandedness = (results.multiHandedness && results.multiHandedness[primaryIdx]) 
+            ? results.multiHandedness[primaryIdx].label : "Right";
+        const physicalHandedness = mapPhysicalHand(rawHandedness);
         const score = (results.multiHandedness && results.multiHandedness[primaryIdx])
             ? Math.round(results.multiHandedness[primaryIdx].score * 100) : 95;
 
-        if (text) text.innerText = `${handedness} Hand (${score}%)`;
+        if (text) text.innerText = `${physicalHandedness} Hand (${score}%) [Raw: ${rawHandedness}]`;
 
         // Calculate dynamic bounding box
         let minX = 1, maxX = 0, minY = 1, maxY = 0;
@@ -1319,11 +1921,17 @@
         const bh = Math.min(canvas.height - by, (maxY - minY + padY * 2) * canvas.height);
 
         latestHandDetection = {
-            handedness: handedness,
+            handedness: physicalHandedness,
+            physicalHandedness: physicalHandedness,
+            rawHandedness: rawHandedness,
             confidence: score / 100.0,
             bbox: [bx, by, bw, bh],
-            landmarks: primaryLandmarks
+            timestamp: Date.now(),
+            landmarks: primaryLandmarks.map(pt => ({ x: Number(pt.x), y: Number(pt.y), z: Number(pt.z || 0) }))
         };
+        liveMediaPipeWarmedUp = true;
+        setPipelineStage('HAND', 'HAND DETECTED', `${physicalHandedness} (${score}%) [Raw: ${rawHandedness}]`, 'text-success');
+        setPipelineStage('LANDMARKS', '21 LANDMARKS EXTRACTED', 'Client MediaPipe Hands', 'text-success');
 
         // Draw dynamic bounding box around hand
         ctx.strokeStyle = '#00d2ff';
@@ -1335,7 +1943,7 @@
         // Label tag
         ctx.fillStyle = '#00d2ff';
         ctx.font = 'bold 12px Inter, sans-serif';
-        const labelStr = `✋ ${handedness} Hand (${score}%)`;
+        const labelStr = `✋ ${physicalHandedness} Hand (${score}%)`;
         const tw = ctx.measureText(labelStr).width;
         ctx.fillRect(bx, Math.max(0, by - 22), tw + 12, 22);
         ctx.fillStyle = '#000';
@@ -1366,7 +1974,47 @@
         }
     }
 
+    let isRecognitionPaused = false;
+    let isSpeakerMuted = false;
+
+    function onLiveMethodChange(methodVal) {
+        predictionHistory = [];
+        const labelEl = document.getElementById('liveActiveMethodLabel');
+        if (labelEl) labelEl.innerText = `Method: ${methodVal}`;
+        const compCard = document.getElementById('liveModelComparisonCard');
+        if (compCard) {
+            if (methodVal === 'COMPARE_ALL') compCard.classList.remove('d-none');
+            else compCard.classList.add('d-none');
+        }
+    }
+
+    function toggleRecognitionPause() {
+        isRecognitionPaused = !isRecognitionPaused;
+        const icon = document.getElementById('pauseResumeIcon');
+        const txt = document.getElementById('pauseResumeText');
+        if (icon) icon.className = isRecognitionPaused ? 'bi bi-play-circle-fill' : 'bi bi-pause-circle-fill';
+        if (txt) txt.innerText = isRecognitionPaused ? 'Resume Recog' : 'Pause Recog';
+    }
+
+    function toggleMuteSpeaker() {
+        isSpeakerMuted = !isSpeakerMuted;
+        const icon = document.getElementById('muteIcon');
+        const txt = document.getElementById('muteBtnText');
+        if (icon) icon.className = isSpeakerMuted ? 'bi bi-volume-mute-fill text-danger' : 'bi bi-volume-up-fill';
+        if (txt) txt.innerText = isSpeakerMuted ? 'Unmute' : 'Mute';
+        if (isSpeakerMuted && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    }
+
+    function insertSpace() {
+        insertManualSpace();
+    }
+
     async function startLiveCamera() {
+        setPipelineStage('CAMERA', 'CAMERA INITIALIZING', 'Requesting webcam stream...', 'text-warning');
+        document.getElementById('liveStatusOverlay').className = "badge bg-warning text-dark camera-overlay-badge";
+        document.getElementById('liveStatusOverlay').innerText = "CAMERA INITIALIZING";
+        appendPipelineLog('Camera initializing...');
+
         try {
             const selector = document.getElementById('liveCameraSelector');
             const deviceId = selector ? selector.value : "";
@@ -1384,6 +2032,19 @@
                 activeStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
             }
 
+            // Handle unexpected camera disconnection gracefully (Requirement 11.15)
+            activeStream.getVideoTracks().forEach(track => {
+                track.onended = () => {
+                    appendPipelineLog('ERROR: Camera stream disconnected unexpectedly.');
+                    setPipelineStage('CAMERA', 'ERROR', 'Camera disconnected', 'text-danger');
+                    document.getElementById('liveStatusOverlay').className = "badge bg-danger camera-overlay-badge";
+                    document.getElementById('liveStatusOverlay').innerText = "CAMERA DISCONNECTED";
+                    document.getElementById('livePredictedClass').innerText = "ERROR";
+                    document.getElementById('liveOutputTextDisplay').innerText = "Camera disconnected. Reconnect webcam and click Start Live Studio.";
+                    stopLiveCamera(true);
+                };
+            });
+
             const video = document.getElementById('liveStreamVideo');
             video.srcObject = activeStream;
             video.classList.remove('d-none');
@@ -1395,16 +2056,34 @@
                 console.warn("Video play triggered:", playErr);
             }
 
+            // Unlock Web Speech API audio under this real user click gesture
+            if ('speechSynthesis' in window) {
+                try {
+                    loadSpeechVoices();
+                    window.speechSynthesis.resume();
+                    updateSpeechStatus('READY', 'Speech synthesis unlocked', 'bg-dark border border-success border-opacity-50 text-success');
+                } catch (e) {}
+            }
+
             document.getElementById('btnStartLiveCamera').classList.add('d-none');
             document.getElementById('btnStopLiveCamera').classList.remove('d-none');
+            document.getElementById('btnPauseResumeRecog')?.classList.remove('d-none');
             document.getElementById('liveStatusOverlay').className = "badge bg-success camera-overlay-badge";
-            document.getElementById('liveStatusOverlay').innerText = "LIVE INFERENCE";
+            document.getElementById('liveStatusOverlay').innerText = "CAMERA READY";
+
+            setPipelineStage('CAMERA', 'CAMERA READY', `${video.videoWidth || 1280}x${video.videoHeight || 720}`, 'text-success');
+            setPipelineStage('HAND', 'WAITING FOR HAND', 'Searching camera frames...', 'text-warning');
+            appendPipelineLog(`Camera ready (${video.videoWidth || 1280}x${video.videoHeight || 720})`);
 
             initLiveMediaPipe();
             await initCameraDevices();
             startLiveInferenceLoop();
         } catch (err) {
             console.error("Camera access error:", err);
+            setPipelineStage('CAMERA', 'ERROR', err.message || err.name, 'text-danger');
+            document.getElementById('liveStatusOverlay').className = "badge bg-danger camera-overlay-badge";
+            document.getElementById('liveStatusOverlay').innerText = "ERROR";
+            appendPipelineLog(`Camera error: ${err.message || err.name}`);
             let msg = err.message;
             if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
                 msg = "Your webcam is currently in use by another application. Please release the camera and try again.";
@@ -1415,13 +2094,16 @@
         }
     }
 
-    function stopLiveCamera() {
+    function stopLiveCamera(wasDisconnected = false) {
         if (liveInferenceTimer) {
             clearInterval(liveInferenceTimer);
             liveInferenceTimer = null;
         }
         if (activeStream) {
-            activeStream.getTracks().forEach(t => t.stop());
+            activeStream.getTracks().forEach(t => {
+                t.onended = null;
+                t.stop();
+            });
             activeStream = null;
         }
 
@@ -1438,53 +2120,110 @@
 
         document.getElementById('btnStartLiveCamera').classList.remove('d-none');
         document.getElementById('btnStopLiveCamera').classList.add('d-none');
-        document.getElementById('liveStatusOverlay').className = "badge bg-secondary camera-overlay-badge";
-        document.getElementById('liveStatusOverlay').innerText = "Camera Off";
+        document.getElementById('btnPauseResumeRecog')?.classList.add('d-none');
+        document.getElementById('liveStatusOverlay').className = wasDisconnected ? "badge bg-danger camera-overlay-badge" : "badge bg-secondary camera-overlay-badge";
+        document.getElementById('liveStatusOverlay').innerText = wasDisconnected ? "ERROR: DISCONNECTED" : "Camera Off";
         document.getElementById('liveHandStatsBadge')?.classList.add('d-none');
 
         currentLivePrediction = null;
         latestHandDetection = null;
-        document.getElementById('livePredictedClass').innerText = "IDLE";
-        document.getElementById('livePredictedClass').className = "prediction-value text-white";
-        document.getElementById('liveOutputTextDisplay').innerText = "";
-        document.getElementById('liveConfidenceText').innerText = "--%";
-        document.getElementById('stabilizationBadge').innerText = "Waiting for camera...";
+        lastEmittedSign = null;
+        predictionHistory = [];
+        if (!wasDisconnected) {
+            setPipelineStage('CAMERA', 'CAMERA OFF', 'Stopped by user', 'text-secondary');
+            setPipelineStage('HAND', 'IDLE', 'Camera stopped', 'text-secondary');
+            appendPipelineLog('Camera stopped.');
+            document.getElementById('livePredictedClass').innerText = "IDLE";
+            document.getElementById('livePredictedClass').className = "prediction-value text-white";
+            document.getElementById('liveOutputTextDisplay').innerText = "";
+            document.getElementById('liveConfidenceText').innerText = "--%";
+            document.getElementById('stabilizationBadge').innerText = "Waiting for camera...";
+        }
     }
 
     function startLiveInferenceLoop() {
-        const intervalMs = 300;
+        const intervalMs = 260;
         liveInferenceTimer = setInterval(captureAndInferLiveFrame, intervalMs);
     }
 
     async function captureAndInferLiveFrame() {
-        if (isInferencing || !activeStream) return;
+        if (isInferencing || !activeStream || isRecognitionPaused) return;
         const video = document.getElementById('liveStreamVideo');
         if (video.readyState < 2) return;
 
-        // Process client-side hand tracking frame
-        if (liveHandsTracker) {
-            try {
-                let timer;
-                const timeoutPromise = new Promise((_, reject) => { timer = setTimeout(reject, 350); });
-                await Promise.race([liveHandsTracker.send({ image: video }), timeoutPromise]);
-                clearTimeout(timer);
-            } catch (e) {
-                // Tracking frame error ignore
-            }
-        }
-
         isInferencing = true;
         try {
-            const canvas = document.getElementById('liveCaptureCanvas');
-            canvas.width = 320;
-            canvas.height = 240;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            setPipelineStage('CAMERA', 'CAMERA READY', `${video.videoWidth}x${video.videoHeight} live`, 'text-success');
 
-            const base64Data = canvas.toDataURL('image/jpeg', 0.85);
+            // Process client-side hand tracking frame (allow extra time on first WASM warmup)
+            let clientPassRan = false;
+            if (liveHandsTracker) {
+                try {
+                    let timer;
+                    const timeoutMs = liveMediaPipeWarmedUp ? 450 : 1500;
+                    const timeoutPromise = new Promise((_, reject) => { timer = setTimeout(reject, timeoutMs); });
+                    await Promise.race([liveHandsTracker.send({ image: video }), timeoutPromise]);
+                    clearTimeout(timer);
+                    clientPassRan = true;
+                } catch (e) {
+                    // Client WASM busy/unavailable -> backend MediaPipe handles frame directly
+                }
+            }
+
+            // Check if fresh (<700ms) 21-point landmarks were detected on this frame
+            const hasFreshClientLandmarks = (
+                latestHandDetection &&
+                latestHandDetection.timestamp &&
+                (Date.now() - latestHandDetection.timestamp) < 700 &&
+                Array.isArray(latestHandDetection.landmarks) &&
+                latestHandDetection.landmarks.length === 21
+            );
+
+            // Laptop Optimization (Section 8): If MediaPipe WASM ran cleanly & confirmed 0 hands,
+            // immediately update WAITING FOR HAND locally in 0ms without unnecessary JPEG encoding/POST!
+            if (clientPassRan && liveMediaPipeWarmedUp && !hasFreshClientLandmarks) {
+                processLivePrediction({
+                    success: true,
+                    status: 'NO_HAND',
+                    hand_present: false,
+                    prediction: null,
+                    inference_time_ms: 0,
+                    metrics: { method: 'client_mediapipe_0ms_skip' },
+                    hand_pattern_analysis: { detected_hand: false }
+                });
+                return;
+            }
+
+            const methodVal = document.getElementById('liveRecognitionMethodSelect')?.value || 'KNN';
+            const handSel = document.getElementById('liveHandSelectionSelect')?.value || 'Auto';
+            const isFront = document.getElementById('liveSelfieMirrorToggle')?.checked ?? true;
+            const needsImageFrame = (methodVal === 'CNN' || methodVal === 'COMPARE_ALL' || !hasFreshClientLandmarks);
 
             const formData = new FormData();
-            formData.append('frame_base64', base64Data);
+            formData.append('recognition_method', methodVal);
+            formData.append('hand_selection', handSel);
+            formData.append('is_front_facing', isFront ? 'true' : 'false');
+
+            // Laptop Optimization: Only encode & upload JPEG when CNN/CompareAll is selected or client WASM unavailable
+            if (needsImageFrame) {
+                const canvas = document.getElementById('liveCaptureCanvas');
+                canvas.width = 480;
+                canvas.height = 360;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                const base64Data = canvas.toDataURL('image/jpeg', 0.85);
+                formData.append('frame_base64', base64Data);
+            }
+
+            if (hasFreshClientLandmarks) {
+                setPipelineStage('FEATURES', 'EXTRACTING FEATURES', 'Sending 21 live landmarks...', 'text-info');
+                formData.append('landmarks_json', JSON.stringify(latestHandDetection.landmarks));
+                if (latestHandDetection.rawHandedness) {
+                    formData.append('raw_handedness', latestHandDetection.rawHandedness);
+                }
+            }
+
+            setPipelineStage('INFERENCE', 'RECOGNIZING SIGN', `Method: ${methodVal}`, 'text-info');
 
             const resp = await fetch(`/api/models/${MODEL_ID}/testing/live-frame`, {
                 method: 'POST',
@@ -1493,7 +2232,16 @@
             const data = await resp.json();
 
             if (!data.success) {
-                if (data.retrain_required) {
+                setPipelineStage('INFERENCE', 'INFERENCE ERROR', data.message || data.error || 'Failed', 'text-danger');
+                appendPipelineLog(`Inference error: ${data.message || data.error || 'Unknown'}`);
+                if (data.status === 'INSUFFICIENT_TRAINING_DATA') {
+                    document.getElementById('livePredictedClass').innerText = "TRAIN PATTERNS FIRST";
+                    document.getElementById('livePredictedClass').className = "prediction-value text-warning";
+                    document.getElementById('liveOutputTextDisplay').innerText = data.message || "Click 'Extract & Train Landmark Patterns' above.";
+                    document.getElementById('stabilizationBadge').innerText = "PATTERNS NOT TRAINED";
+                    document.getElementById('stabilizationBadge').className = "badge bg-warning text-dark";
+                    if (data.hand_pattern_analysis) updateHandPatternAnalysis(data);
+                } else if (data.retrain_required) {
                     document.getElementById('livePredictedClass').innerText = "RETRAIN REQUIRED";
                     document.getElementById('livePredictedClass').className = "prediction-value text-danger";
                     document.getElementById('liveOutputTextDisplay').innerText = "Model must be retrained with hand_landmark_v1";
@@ -1506,6 +2254,8 @@
             processLivePrediction(data);
         } catch (e) {
             console.error("Live frame inference error:", e);
+            setPipelineStage('INFERENCE', 'NETWORK/JS ERROR', e.message, 'text-danger');
+            appendPipelineLog(`Live frame error: ${e.message}`);
         } finally {
             isInferencing = false;
         }
@@ -1513,14 +2263,217 @@
 
     let currentLivePrediction = null;
 
+    // Real-Time Studio Telemetry State
+    let liveLastFrameTimestamp = Date.now();
+    let liveFrameCount = 0;
+    let liveCurrentFps = 0;
+
+    // Intelligent Word Formation & Speech State
+    let wordBuffer = [];
+    let sentenceHistory = [];
+    let lastBufferedLetter = null;
+    let lastBufferedTime = 0;
+    let inactivityTimer = null;
+    let inactivityStartTime = 0;
+    let inactivityProgressInterval = null;
+
+    function getInactivityTimeoutMs() {
+        return parseInt(document.getElementById('inactivityDelaySlider')?.value) || 1300;
+    }
+
+    function getRepeatDebounceMs() {
+        return parseInt(document.getElementById('repeatDebounceSlider')?.value) || 1000;
+    }
+
+    function drawNormalizedHandSkeleton(normLandmarks) {
+        const canvas = document.getElementById('normalizedPatternCanvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (!Array.isArray(normLandmarks) || normLandmarks.length !== 21) {
+            ctx.fillStyle = '#6c757d';
+            ctx.font = '10px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('No Hand', canvas.width / 2, canvas.height / 2);
+            return;
+        }
+
+        // Auto-fit normalized landmarks into 130x130 canvas
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        normLandmarks.forEach(p => {
+            minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+            minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+        });
+        const span = Math.max(0.5, maxX - minX, maxY - minY);
+        const pad = 16;
+        const drawSize = Math.min(canvas.width, canvas.height) - pad * 2;
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+
+        const mapPt = (p) => ({
+            x: canvas.width / 2 + ((p.x - cx) / span) * drawSize,
+            y: canvas.height / 2 + ((p.y - cy) / span) * drawSize
+        });
+
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        HAND_CONNECTIONS.forEach(([i, j]) => {
+            const p1 = mapPt(normLandmarks[i]);
+            const p2 = mapPt(normLandmarks[j]);
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+        });
+
+        normLandmarks.forEach((p, idx) => {
+            const mp = mapPt(p);
+            ctx.beginPath();
+            ctx.arc(mp.x, mp.y, idx === 0 ? 3.5 : 2.3, 0, 2 * Math.PI);
+            ctx.fillStyle = idx === 0 ? '#f43f5e' : (idx % 4 === 0 ? '#22d3ee' : '#4ade80');
+            ctx.fill();
+        });
+    }
+
+    function updateHandPatternAnalysis(data) {
+        const hpa = data.hand_pattern_analysis;
+        const handBadge = document.getElementById('patternHandednessBadge');
+        const extContainer = document.getElementById('liveFingerExtensionsContainer');
+        const geomSummary = document.getElementById('liveGeometrySummaryText');
+        const closestContainer = document.getElementById('liveClosestPatternsContainer');
+        const activeMethodEl = document.getElementById('liveActiveMethodLabel');
+
+        if (activeMethodEl && data.recognition_method) {
+            activeMethodEl.innerText = data.recognition_method;
+        }
+
+        if (!hpa || !hpa.detected_hand) {
+            if (handBadge) {
+                handBadge.innerText = 'NO HAND';
+                handBadge.className = 'badge bg-dark border border-secondary text-secondary';
+            }
+            drawNormalizedHandSkeleton([]);
+            if (extContainer) extContainer.innerHTML = `<span class="text-secondary fst-italic">No hand detected in frame.</span>`;
+            if (geomSummary) geomSummary.innerText = 'Waiting for 21 hand landmarks...';
+            if (closestContainer) closestContainer.innerHTML = `<span class="text-secondary small fst-italic">Waiting for hand pattern...</span>`;
+            return;
+        }
+
+        const hInfo = hpa.handedness || {};
+        if (handBadge) {
+            handBadge.innerText = `${hInfo.corrected || 'Right'} Hand (Raw: ${hInfo.raw || '--'})`;
+            handBadge.className = 'badge bg-info bg-opacity-25 text-info border border-info border-opacity-50';
+        }
+
+        drawNormalizedHandSkeleton(hpa.landmarks_normalized || []);
+
+        const pf = hpa.pattern_features || {};
+        const ext = pf.extension_features || {};
+        const angles = pf.finger_angles_deg || {};
+        const thumbD = pf.thumb_distances || {};
+        const geom = pf.geometry || {};
+
+        if (extContainer) {
+            const fingers = [
+                ['Thumb', 'thumb'],
+                ['Index', 'index'],
+                ['Middle', 'middle'],
+                ['Ring', 'ring'],
+                ['Pinky', 'pinky']
+            ];
+            extContainer.innerHTML = fingers.map(([label, key]) => {
+                const val = Math.round((ext[key] || 0) * 100);
+                const angs = angles[key] ? angles[key].map(a => Math.round(a) + '°').join('/') : '--';
+                const barCls = val >= 78 ? 'bg-success' : (val >= 52 ? 'bg-info' : 'bg-warning');
+                return `
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center" style="font-size: 0.7rem;">
+                            <span class="text-light fw-semibold">${label}</span>
+                            <span class="text-secondary font-monospace">${val}% ext &bull; ${angs}</span>
+                        </div>
+                        <div class="progress bg-dark" style="height: 4px;">
+                            <div class="progress-bar ${barCls}" style="width: ${val}%;"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        if (geomSummary) {
+            const tIdx = thumbD.to_index_tip !== undefined ? thumbD.to_index_tip.toFixed(2) : '--';
+            const tMid = thumbD.to_middle_tip !== undefined ? thumbD.to_middle_tip.toFixed(2) : '--';
+            const orient = geom.orientation_deg !== undefined ? `${geom.orientation_deg}°` : '--';
+            const facing = geom.palm_facing || '--';
+            geomSummary.innerHTML = `Thumb→Idx: <strong class="text-info">${tIdx}</strong> &bull; Thumb→Mid: <strong class="text-info">${tMid}</strong> &bull; Roll: <strong class="text-light">${orient}</strong> &bull; ${facing}`;
+        }
+
+        if (closestContainer) {
+            const closest = hpa.closest_stored_patterns || [];
+            if (closest.length === 0) {
+                closestContainer.innerHTML = `<span class="text-secondary small fst-italic">No stored landmark patterns available yet.</span>`;
+            } else {
+                closestContainer.innerHTML = closest.slice(0, 3).map((item, idx) => {
+                    const simPct = (item.similarity * 100).toFixed(1);
+                    const badgeCls = item.similarity >= 0.65 ? 'bg-success' : (item.similarity >= 0.52 ? 'bg-info text-dark' : 'bg-warning text-dark');
+                    return `
+                        <div class="d-flex align-items-center justify-content-between bg-dark border border-secondary border-opacity-25 rounded px-2 py-1">
+                            <span class="text-light"><strong>${idx + 1}. Sign ${item.label}</strong> <span class="text-secondary" style="font-size:0.68rem;">(${item.participant_id})</span></span>
+                            <span class="badge ${badgeCls} font-monospace">${simPct}% <span class="opacity-75">(d=${item.euclidean_distance.toFixed(1)})</span></span>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+    }
+
+    function updateModelComparisonTable(comparisonRows) {
+        const card = document.getElementById('liveModelComparisonCard');
+        const tbody = document.getElementById('liveComparisonTableBody');
+        if (!card || !tbody) return;
+
+        if (!Array.isArray(comparisonRows) || comparisonRows.length === 0) {
+            const methodVal = document.getElementById('liveRecognitionMethodSelect')?.value;
+            if (methodVal !== 'COMPARE_ALL') card.classList.add('d-none');
+            return;
+        }
+
+        card.classList.remove('d-none');
+        tbody.innerHTML = comparisonRows.map(row => {
+            const predCls = row.prediction === 'UNKNOWN SIGN' ? 'text-warning fw-bold' :
+                            (row.prediction === 'NO_HAND' || row.prediction === 'NOT TRAINED' ? 'text-secondary' : 'text-info fw-bold');
+            return `
+                <tr>
+                    <td class="text-light">${row.method.replace('Hand Landmark Pattern — ', '')}</td>
+                    <td class="${predCls}">${row.prediction}</td>
+                    <td class="font-monospace">${(row.confidence * 100).toFixed(1)}%</td>
+                    <td class="text-secondary font-monospace">${row.processing_time_ms} ms</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
     function processLivePrediction(data) {
         const actualImg = document.getElementById('liveActualInputImg');
         const placeholder = document.getElementById('liveActualInputPlaceholder');
         const gateBadge = document.getElementById('liveHandPresenceBadge');
         const metricsEl = document.getElementById('liveHandGateMetrics');
+        const archBadge = document.getElementById('liveDiagnosticsArchBadge');
+        const signTypeBadge = document.getElementById('liveSignTypeBadge');
+
+        // Always update live real-time probability distribution bars, hand pattern analysis & comparison table
+        updateLiveProbabilityBars(data);
+        updateHandPatternAnalysis(data);
+        updateModelComparisonTable(data.comparison || []);
+
+        if (archBadge && data.recognition_method) {
+            archBadge.innerText = data.recognition_method;
+        }
 
         if (data.actual_model_input_base64) {
-            actualImg.src = 'data:image/jpeg;base64,' + data.actual_model_input_base64;
+            actualImg.src = data.actual_model_input_base64.startsWith('data:')
+                ? data.actual_model_input_base64
+                : ('data:image/jpeg;base64,' + data.actual_model_input_base64);
             actualImg.classList.remove('d-none');
             placeholder.classList.add('d-none');
         } else {
@@ -1528,21 +2481,32 @@
             placeholder.classList.remove('d-none');
         }
 
-        const occ = data.metrics?.occupancy_ratio !== undefined ? (data.metrics.occupancy_ratio * 100).toFixed(1) + '%' : 'N/A';
-        if (metricsEl) metricsEl.innerText = `Occupancy: ${occ} • Preprocessing: hand_landmark_v1`;
+        const simTxt = data.metrics?.best_similarity !== undefined ? `Best Match: ${(data.metrics.best_similarity * 100).toFixed(1)}%` : 'Live Geometry';
+        const patVer = data.metrics?.pattern_version || 'landmark_pattern_v1';
+        if (metricsEl) metricsEl.innerText = `${simTxt} • Pipeline: ${patVer}`;
 
-        // 1. Check Hand Presence Gate
+        // 1. Check Hand Presence Gate -> Strict NO HAND
+        const warnEl = document.getElementById('liveInsufficientDataWarn');
         if (data.status === 'NO_HAND' || !data.hand_present || !data.prediction) {
             currentLivePrediction = null;
             predictionHistory = [];
+            lastEmittedSign = null; // Hand lowered -> allows next raise to trigger a fresh recognition event
 
+            setPipelineStage('HAND', 'WAITING FOR HAND', 'No hand in camera frame', 'text-warning');
+            setPipelineStage('LANDMARKS', '0 / 21', 'Waiting for hand', 'text-secondary');
+            setPipelineStage('FEATURES', 'SKIPPED', 'No hand landmarks', 'text-secondary');
+            setPipelineStage('INFERENCE', 'IDLE', 'Bypassed (NO HAND)', 'text-secondary');
+            setPipelineStage('PREDICTION', 'NO HAND', '--', 'text-secondary');
+
+            if (warnEl) warnEl.classList.add('d-none');
             if (gateBadge) {
-                gateBadge.innerText = "NO HAND DETECTED";
+                gateBadge.innerText = "NO HAND";
                 gateBadge.className = "badge bg-danger";
             }
+            if (signTypeBadge) signTypeBadge.innerHTML = `<i class="bi bi-hand-index me-1"></i>RECOGNITION: NO HAND`;
 
-            document.getElementById('livePredictedClass').innerText = "NO HAND DETECTED";
-            document.getElementById('livePredictedClass').className = "prediction-value text-warning";
+            document.getElementById('livePredictedClass').innerText = "NO HAND";
+            document.getElementById('livePredictedClass').className = "prediction-value text-secondary";
             document.getElementById('liveOutputTextDisplay').innerText = "Show your hand & fingers to the camera";
             document.getElementById('liveConfidenceText').innerText = "--%";
             document.getElementById('stabilizationBadge').innerText = "NO HAND";
@@ -1550,20 +2514,61 @@
             return;
         }
 
-        // 2. Hand is confirmed present
-        if (gateBadge) {
-            gateBadge.innerText = "HAND CONFIRMED";
-            gateBadge.className = "badge bg-success";
+        // Update Real Stages 2-5 from actual backend telemetry
+        const pDbg = data.pipeline_debug || {};
+        const hInfo = data.hand_pattern_analysis?.handedness || {};
+        setPipelineStage('HAND', 'HAND DETECTED', `${hInfo.corrected || 'Right'} (Raw: ${hInfo.raw || '--'})`, 'text-success');
+        setPipelineStage('LANDMARKS', `${pDbg.landmarks_count || 21} LANDMARKS EXTRACTED`, data.detection_method || 'MediaPipe', 'text-success');
+        setPipelineStage(
+            'FEATURES',
+            pDbg.feature_vector_valid ? `${pDbg.feature_vector_length || 122}-D VALID` : 'EXTRACTED',
+            `${pDbg.preprocessing_version || 'landmark_pattern_v1'}`,
+            pDbg.feature_vector_valid !== false ? 'text-success' : 'text-danger'
+        );
+        setPipelineStage('INFERENCE', `${data.recognition_method_key || 'KNN'} (${data.inference_time_ms || 0}ms)`, `Stored: ${pDbg.total_stored_patterns ?? '--'} patterns`, 'text-info');
+
+        if (warnEl) {
+            if (pDbg.insufficient_data_warning) {
+                warnEl.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i>${pDbg.insufficient_data_warning}`;
+                warnEl.classList.remove('d-none');
+            } else {
+                warnEl.classList.add('d-none');
+            }
         }
 
         const pred = data.prediction;
         currentLivePrediction = pred;
         const threshold = parseFloat(document.getElementById('confThresholdSlider').value) / 100.0;
         const rawClass = pred.class_name;
-        const outputText = pred.output_text || rawClass;
+        const outputText = pred.output_text || pred.sign_meaning || rawClass;
         const conf = pred.confidence;
 
         document.getElementById('liveConfidenceText').innerText = (conf * 100).toFixed(1) + "%";
+
+        // 2. Check UNKNOWN SIGN Gate (never default to B!)
+        if (data.status === 'UNKNOWN_SIGN' || data.is_unknown || rawClass === 'UNKNOWN SIGN') {
+            predictionHistory = [];
+            lastEmittedSign = null;
+            setPipelineStage('PREDICTION', 'UNKNOWN SIGN', `Best match: ${((pred.best_pattern_similarity || conf || 0) * 100).toFixed(1)}% (<52%)`, 'text-warning');
+            if (gateBadge) {
+                gateBadge.innerText = "UNKNOWN SIGN";
+                gateBadge.className = "badge bg-warning text-dark";
+            }
+            if (signTypeBadge) signTypeBadge.innerHTML = `<i class="bi bi-question-circle me-1"></i>RECOGNITION: UNKNOWN SIGN`;
+
+            document.getElementById('livePredictedClass').innerText = "UNKNOWN SIGN";
+            document.getElementById('livePredictedClass').className = "prediction-value text-warning";
+            document.getElementById('liveOutputTextDisplay').innerText = "Hand shape does not match any trained sign pattern";
+            document.getElementById('stabilizationBadge').innerText = "Pattern similarity too low";
+            document.getElementById('stabilizationBadge').className = "badge bg-warning bg-opacity-25 text-warning";
+            return;
+        }
+
+        // 3. Hand & Match Confirmed
+        if (gateBadge) {
+            gateBadge.innerText = "HAND CONFIRMED";
+            gateBadge.className = "badge bg-success";
+        }
 
         // Push to sliding buffer
         predictionHistory.push({ class_name: rawClass, output_text: outputText, confidence: conf });
@@ -1571,11 +2576,13 @@
             predictionHistory.shift();
         }
 
-        // Check if confidence is below threshold
+        // Check if confidence is below user slider threshold
         if (conf < threshold) {
-            document.getElementById('livePredictedClass').innerText = "UNCERTAIN";
+            setPipelineStage('PREDICTION', 'LOW CONFIDENCE', `${rawClass} (${(conf * 100).toFixed(1)}% < ${Math.round(threshold * 100)}%)`, 'text-warning');
+            if (signTypeBadge) signTypeBadge.innerHTML = `<i class="bi bi-exclamation-circle me-1"></i>RECOGNITION: LOW CONFIDENCE`;
+            document.getElementById('livePredictedClass').innerText = "LOW CONFIDENCE";
             document.getElementById('livePredictedClass').className = "prediction-value text-warning";
-            document.getElementById('liveOutputTextDisplay').innerText = "";
+            document.getElementById('liveOutputTextDisplay').innerText = `Closest: ${rawClass} (${(conf * 100).toFixed(1)}% < ${Math.round(threshold * 100)}% gate)`;
             document.getElementById('stabilizationBadge').innerText = "Confidence below threshold";
             document.getElementById('stabilizationBadge').className = "badge bg-warning bg-opacity-25 text-warning";
             return;
@@ -1585,36 +2592,379 @@
         const isConsistent = predictionHistory.every(p => p.class_name === rawClass && p.confidence >= threshold);
 
         if (isConsistent && predictionHistory.length >= STABILIZATION_BUFFER_SIZE) {
-            // CONFIRMED STABLE PREDICTION
-            document.getElementById('livePredictedClass').innerText = rawClass;
+            // CONFIRMED STABLE PREDICTION -> SIGN RECOGNIZED
+            const sampleCnt = pDbg.samples_for_predicted_class !== undefined ? ` (${pDbg.samples_for_predicted_class} samples)` : '';
+            setPipelineStage('PREDICTION', `SIGN RECOGNIZED: ${outputText}`, `${(conf * 100).toFixed(1)}% • ${data.recognition_method_key || 'KNN'}${sampleCnt}`, 'text-success');
+
+            if (signTypeBadge) signTypeBadge.innerHTML = `<i class="bi bi-check-circle-fill text-success me-1"></i>SIGN RECOGNIZED: ${outputText}`;
+            document.getElementById('livePredictedClass').innerText = outputText;
             document.getElementById('livePredictedClass').className = "prediction-value text-primary";
-            document.getElementById('liveOutputTextDisplay').innerText = pred.output_text ? `"${pred.output_text}"` : "";
-            document.getElementById('stabilizationBadge').innerText = "CONFIRMED";
+            document.getElementById('liveOutputTextDisplay').innerText = `Matched "${outputText}" • Confidence ${(conf * 100).toFixed(1)}%`;
+            document.getElementById('stabilizationBadge').innerText = "SIGN RECOGNIZED";
             document.getElementById('stabilizationBadge').className = "badge bg-success";
 
-            // Trigger Text-to-Speech with human-readable output text
-            checkAndSpeakStableSign(outputText);
+            // Emit once per distinct sign event (holding the same sign does not spam!)
+            handleRecognizedSign(outputText, rawClass, conf, data);
         } else {
             // TRANSITIONING
-            document.getElementById('livePredictedClass').innerText = rawClass + " ...";
+            setPipelineStage('PREDICTION', `RECOGNIZING SIGN (${outputText})`, `${predictionHistory.length}/${STABILIZATION_BUFFER_SIZE} frames`, 'text-info');
+            document.getElementById('livePredictedClass').innerText = outputText + " ...";
             document.getElementById('livePredictedClass').className = "prediction-value text-secondary";
             document.getElementById('liveOutputTextDisplay').innerText = "";
-            document.getElementById('stabilizationBadge').innerText = "Stabilizing sign...";
+            document.getElementById('stabilizationBadge').innerText = "RECOGNIZING SIGN...";
             document.getElementById('stabilizationBadge').className = "badge bg-secondary";
         }
     }
 
-    function checkAndSpeakStableSign(signName) {
-        const isTtsEnabled = document.getElementById('ttsVoiceToggle').checked;
-        if (!isTtsEnabled) return;
+    // Reliable Sign-to-Text Communication Layer (Section 4: Alphabet & Complete-Word Spacing + Manual Editing)
+    function handleRecognizedSign(outputText, rawClass, conf, data) {
+        const signText = String(outputText || rawClass || "").trim();
+        if (!signText || signText === "NO_HAND" || signText === "NO HAND" || signText === "UNCERTAIN" || signText === "UNKNOWN SIGN" || signText === "LOW CONFIDENCE") return;
 
-        const cooldownSec = parseFloat(document.getElementById('ttsCooldownSlider').value);
-        const now = Date.now() / 1000.0;
+        // Require either a different sign OR hand drop (NO_HAND) before emitting the exact same sign again
+        if (signText === lastEmittedSign) {
+            return;
+        }
+        lastEmittedSign = signText;
 
-        if (signName === lastSpokenSign && (now - lastSpokenTime) < cooldownSec) {
+        const pDbg = data?.pipeline_debug || {};
+        appendPipelineLog(`Landmarks: ${pDbg.landmarks_count || 21} | Features: ${pDbg.feature_vector_length || 122}-D | Model: ${data?.recognition_method_key || 'KNN'}`);
+        appendPipelineLog(`SIGN RECOGNIZED: ${signText} (${((conf || 0) * 100).toFixed(1)}%)`);
+
+        // Append cleanly to the editable sentence textarea:
+        // - Single alphabet letters append adjacent to form words (e.g., H -> E -> L -> L -> O => HELLO)
+        // - Complete words append with automatic word spacing
+        const box = document.getElementById('liveSentenceTextInput');
+        if (box) {
+            const cur = box.value;
+            const isSingleLetter = (signText.length === 1 && /^[A-Za-z0-9]$/.test(signText));
+            if (isSingleLetter) {
+                box.value = cur + signText.toUpperCase();
+            } else {
+                const prefix = (cur.length > 0 && !cur.endsWith(' ')) ? ' ' : '';
+                box.value = cur + prefix + signText + ' ';
+            }
+            sentenceHistory.push(signText);
+            setPipelineStage('TEXT', `ADDED: ${signText}`, `Text: "${box.value.trim()}"`, 'text-success');
+            appendPipelineLog(`Text updated: "${box.value.trim()}"`);
+        }
+
+        // Speak immediately if Auto-Speak is enabled and not muted
+        const autoSpeak = document.getElementById('autoSpeakOnRecognizeToggle')?.checked ?? true;
+        if (autoSpeak && !isSpeakerMuted) {
+            speakPredictionText(signText);
+        }
+    }
+
+    function renderWordBuffer() {
+        // Preserved no-op for backward compatibility
+    }
+
+    function renderSentenceDisplay() {
+        const box = document.getElementById('liveSentenceTextInput');
+        if (!box) return;
+        const txt = box.value.trim();
+        if (!txt) {
+            setPipelineStage('TEXT', 'EMPTY', 'Ready for signs or typing', 'text-secondary');
+        } else {
+            setPipelineStage('TEXT', 'TEXT READY', `"${txt}"`, 'text-success');
+        }
+    }
+
+    function onManualSentenceEdit() {
+        const box = document.getElementById('liveSentenceTextInput');
+        if (!box) return;
+        const txt = box.value.trim();
+        setPipelineStage('TEXT', txt ? 'EDITED' : 'EMPTY', txt ? `"${txt}"` : 'Buffer empty', txt ? 'text-info' : 'text-secondary');
+    }
+
+    function insertManualSpace() {
+        const box = document.getElementById('liveSentenceTextInput');
+        if (!box) return;
+        if (!box.value.endsWith(' ')) {
+            box.value += ' ';
+        }
+        lastEmittedSign = null;
+        box.focus();
+        onManualSentenceEdit();
+    }
+
+    function undoLastSentenceItem() {
+        const box = document.getElementById('liveSentenceTextInput');
+        if (!box || box.value.length === 0) return;
+        box.value = box.value.slice(0, -1);
+        lastEmittedSign = null;
+        onManualSentenceEdit();
+        appendPipelineLog(`Backspace applied. Current text: "${box.value.trim()}"`);
+    }
+
+    function speakFullSentence() {
+        const box = document.getElementById('liveSentenceTextInput');
+        const textToSpeak = (box ? box.value : sentenceHistory.join(' ')).trim();
+        if (textToSpeak.length > 0) {
+            speakPredictionText(textToSpeak, { force: true });
+        } else {
+            updateSpeechStatus('ERROR', 'Sentence text is empty', 'bg-warning text-dark');
+        }
+    }
+
+    function clearSentenceHistory() {
+        sentenceHistory = [];
+        lastEmittedSign = null;
+        const box = document.getElementById('liveSentenceTextInput');
+        if (box) box.value = '';
+        renderSentenceDisplay();
+        appendPipelineLog('Sentence buffer cleared.');
+    }
+
+    // Real-Time Live Probability Bars & Telemetry Updater
+    function updateLiveProbabilityBars(data) {
+        const container = document.getElementById('liveClassProbabilitiesContainer');
+        if (!container) return;
+
+        // Latency
+        const latencyEl = document.getElementById('liveLatencyText');
+        if (latencyEl) latencyEl.innerText = `${data.inference_time_ms !== undefined ? data.inference_time_ms.toFixed(1) : '--'} ms`;
+
+        // Detection Gate Method
+        const methodEl = document.getElementById('liveDetectionMethodText');
+        if (methodEl && data.metrics?.method) methodEl.innerText = data.metrics.method;
+
+        // Frame rate calculation
+        liveFrameCount++;
+        const now = Date.now();
+        if (now - liveLastFrameTimestamp >= 1000) {
+            liveCurrentFps = Math.round((liveFrameCount * 1000) / (now - liveLastFrameTimestamp));
+            liveFrameCount = 0;
+            liveLastFrameTimestamp = now;
+            const fpsEl = document.getElementById('liveFpsText');
+            if (fpsEl) fpsEl.innerText = `${liveCurrentFps} FPS`;
+        }
+
+        if (!data.hand_present || data.status === 'NO_HAND' || !data.class_probabilities) {
+            container.innerHTML = `<span class="text-secondary small fst-italic">Waiting for valid hand detection in frame...</span>`;
             return;
         }
 
+        const probs = data.class_probabilities;
+        const entries = Object.entries(probs).sort((a, b) => b[1] - a[1]);
+        const topClass = entries.length > 0 ? entries[0][0] : null;
+
+        let html = '';
+        entries.forEach(([clsName, p]) => {
+            const pct = (p * 100).toFixed(1);
+            const isTop = (clsName === topClass && p >= 0.35);
+            html += `
+                <div>
+                    <div class="d-flex justify-content-between align-items-center mb-1" style="font-size: 0.76rem;">
+                        <span class="${isTop ? 'text-info fw-bold' : 'text-light'}">${clsName}</span>
+                        <span class="font-monospace ${isTop ? 'text-info' : 'text-secondary'}">${pct}%</span>
+                    </div>
+                    <div class="progress" style="height: 6px; background-color: rgba(255,255,255,0.08); border-radius: 3px;">
+                        <div class="progress-bar ${isTop ? 'bg-info' : 'bg-secondary'}" role="progressbar" style="width: ${pct}%;"></div>
+                    </div>
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+    }
+
+    // Model Diagnostics & Runtime Telemetry Loader (Tab 6)
+    async function loadModelDiagnosticsTelemetry() {
+        const container = document.getElementById('diagnosticsContentContainer');
+        if (!container) return;
+        container.innerHTML = `
+            <div class="text-center py-5 text-secondary">
+                <span class="spinner-border text-info mb-2"></span>
+                <div>Loading live model diagnostics & telemetry...</div>
+            </div>
+        `;
+        try {
+            const resp = await fetch(`/api/models/${MODEL_ID}/testing/diagnostics`);
+            const data = await resp.json();
+            if (!data.success) {
+                container.innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Failed to fetch telemetry: ${data.message || 'Unknown error'}
+                    </div>
+                `;
+                return;
+            }
+
+            const t = data.telemetry;
+            const sampleDistHtml = Object.entries(t.samples_per_class || {}).map(([c, count]) => `
+                <div class="d-flex justify-content-between align-items-center py-1 border-bottom border-secondary border-opacity-10">
+                    <span class="badge bg-dark border border-secondary border-opacity-50 text-light fw-bold">${c}</span>
+                    <span class="text-info font-monospace">${count} samples</span>
+                </div>
+            `).join('');
+
+            const mappingRowsHtml = Object.entries(t.checkpoint_class_mapping || {}).map(([idx, name]) => {
+                const existsInDb = (t.active_db_classes || []).includes(name);
+                return `
+                    <tr>
+                        <td class="ps-3 font-monospace text-info">${idx}</td>
+                        <td class="fw-bold text-white">${name}</td>
+                        <td>
+                            ${existsInDb 
+                                ? '<span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25"><i class="bi bi-check-circle me-1"></i>VERIFIED IN DB</span>' 
+                                : '<span class="badge bg-warning bg-opacity-25 text-warning">NOT IN DB</span>'}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            const warningsHtml = (data.warnings && data.warnings.length > 0) ? `
+                <div class="alert alert-warning border-warning border-opacity-50 bg-warning bg-opacity-10 mb-4">
+                    <h6 class="fw-bold text-warning mb-2"><i class="bi bi-shield-exclamation me-2"></i>Dataset & Architecture Transparency Warnings</h6>
+                    <ul class="mb-0 ps-3">
+                        ${data.warnings.map(w => `<li class="small text-light mb-1">${w}</li>`).join('')}
+                    </ul>
+                </div>
+            ` : '';
+
+            container.innerHTML = `
+                ${warningsHtml}
+                <!-- 15 Telemetry Point Metric Grid -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-3">
+                        <div class="card bg-surface border-secondary border-opacity-25 p-3 rounded-3 h-100 shadow-sm">
+                            <div class="text-secondary small mb-1">Checkpoint Status</div>
+                            <div class="h5 fw-bold ${t.checkpoint_status.includes('READY') ? 'text-success' : 'text-danger'} mb-0">
+                                <i class="bi bi-check-circle-fill me-1"></i>${t.checkpoint_status}
+                            </div>
+                            <small class="text-secondary" style="font-size: 0.72rem;">Last modified: ${new Date(t.checkpoint_last_modified).toLocaleTimeString()}</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card bg-surface border-secondary border-opacity-25 p-3 rounded-3 h-100 shadow-sm">
+                            <div class="text-secondary small mb-1">Architecture & Norm</div>
+                            <div class="h5 fw-bold text-info mb-0">${t.model_architecture}</div>
+                            <small class="text-light" style="font-size: 0.72rem;">Layer: <strong>${t.normalization_layer}</strong></small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card bg-surface border-secondary border-opacity-25 p-3 rounded-3 h-100 shadow-sm">
+                            <div class="text-secondary small mb-1">Mapping Consistency</div>
+                            <div class="h5 fw-bold ${t.class_mapping_consistent ? 'text-success' : 'text-danger'} mb-0">
+                                <i class="bi bi-shield-check me-1"></i>${t.class_mapping_consistent ? 'CONSISTENT' : 'MISMATCH'}
+                            </div>
+                            <small class="text-secondary" style="font-size: 0.72rem;">Logits Dim: <strong>${t.model_output_dimensions}</strong> (${t.checkpoint_class_count} classes)</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card bg-surface border-secondary border-opacity-25 p-3 rounded-3 h-100 shadow-sm">
+                            <div class="text-secondary small mb-1">Dataset Total Samples</div>
+                            <div class="h5 fw-bold text-white mb-0">${t.dataset_sample_count} Samples</div>
+                            <small class="text-secondary" style="font-size: 0.72rem;">Participant Split: <strong>${t.participant_independence}</strong></small>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detailed Breakdowns -->
+                <div class="row g-3">
+                    <div class="col-lg-6">
+                        <div class="card bg-surface border-secondary border-opacity-25 p-3 rounded-3 h-100 shadow-sm">
+                            <h6 class="fw-bold text-white mb-3 d-flex align-items-center gap-2">
+                                <i class="bi bi-list-ol text-info"></i>Saved Checkpoint Class Mapping (0 &rarr; N)
+                            </h6>
+                            <div class="table-responsive">
+                                <table class="table table-dark table-hover align-middle mb-0" style="font-size: 0.85rem;">
+                                    <thead class="text-secondary">
+                                        <tr>
+                                            <th class="ps-3">Output Index</th>
+                                            <th>Mapped Sign Class</th>
+                                            <th>Database Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${mappingRowsHtml}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-6">
+                        <div class="card bg-surface border-secondary border-opacity-25 p-3 rounded-3 h-100 shadow-sm">
+                            <h6 class="fw-bold text-white mb-3 d-flex align-items-center gap-2">
+                                <i class="bi bi-pie-chart-fill text-warning"></i>Dataset Distribution Per Class
+                            </h6>
+                            <div class="d-flex flex-column gap-1 mb-3">
+                                ${sampleDistHtml}
+                            </div>
+                            <div class="p-2 rounded bg-dark border border-secondary border-opacity-25 small text-secondary">
+                                <div><strong>Participants:</strong> ${JSON.stringify(t.participant_distribution)}</div>
+                                <div><strong>CNN Preprocessing:</strong> ${t.preprocessing_version}</div>
+                                <div><strong>Hand Pattern Engine:</strong> ${t.pattern_availability?.available ? `READY (${t.pattern_availability.total_stored_patterns} patterns, classes: ${(t.pattern_availability.trained_classes || []).join(', ')})` : 'NOT TRAINED'}</div>
+                                <div><strong>Dataset Audit Status:</strong> ${t.dataset_audit?.status || 'UNKNOWN'} (Valid patterns: ${t.dataset_audit?.valid_landmark_patterns ?? 0}, Missing: ${t.dataset_audit?.missing_landmarks ?? 0})</div>
+                                <div class="text-truncate"><strong>Checkpoint Path:</strong> <code>${t.checkpoint_path}</code></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        } catch (err) {
+            container.innerHTML = `
+                <div class="alert alert-danger">
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>Error loading telemetry: ${err.message}
+                </div>
+            `;
+        }
+    }
+
+    let _lastQueuedSpeechText = '';
+    let _lastQueuedSpeechAt = 0;
+
+    function updateSpeechStatus(stateLabel, detailText, badgeCls = 'bg-dark border border-secondary border-opacity-50 text-secondary') {
+        const badge = document.getElementById('liveSpeechStatusBadge');
+        if (badge) {
+            badge.className = `badge ${badgeCls} small`;
+            badge.innerHTML = `<i class="bi bi-volume-up me-1"></i>SPEECH: ${stateLabel}`;
+        }
+        const stageColor = stateLabel.includes('ERROR') ? 'text-danger' :
+                           (stateLabel === 'SPEAKING' || stateLabel === 'READY' ? 'text-success' :
+                           (stateLabel === 'COMPLETED' ? 'text-info' : 'text-warning'));
+        setPipelineStage('SPEECH', stateLabel, detailText || '', stageColor);
+    }
+
+    function testSpeechSystem() {
+        appendPipelineLog('Manual TEST SPEECH triggered by user.');
+        speakPredictionText('SignBridge speech system is working.', { force: true });
+    }
+
+    function pauseSpeechSystem() {
+        if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
+            window.speechSynthesis.pause();
+            updateSpeechStatus('PAUSED', 'Paused by user', 'bg-warning text-dark');
+            appendPipelineLog('Speech paused.');
+        }
+    }
+
+    function resumeSpeechSystem() {
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.resume();
+            updateSpeechStatus('SPEAKING', 'Resumed by user', 'bg-success');
+            appendPipelineLog('Speech resumed.');
+        }
+    }
+
+    function stopAndClearSpeechQueue() {
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            window._activeSpeechUtterance = null;
+            document.getElementById('ttsAudioIndicator')?.classList.add('d-none');
+            updateSpeechStatus('CANCELLED', 'Speech stopped & queue cleared', 'bg-secondary');
+            appendPipelineLog('Speech cancelled & queue cleared.');
+        }
+    }
+
+    function checkAndSpeakStableSign(signName) {
+        if (isSpeakerMuted) return;
+        const cooldownSec = 1.5;
+        const now = Date.now() / 1000.0;
+        if (signName === lastSpokenSign && (now - lastSpokenTime) < cooldownSec) {
+            return;
+        }
         speakPredictionText(signName);
         lastSpokenSign = signName;
         lastSpokenTime = now;
@@ -1622,39 +2972,121 @@
 
     function speakCurrentLivePrediction() {
         const text = currentLivePrediction?.output_text || document.getElementById('livePredictedClass').innerText.replace("...", "").trim();
-        if (text && text !== "IDLE" && text !== "UNCERTAIN") {
-            speakPredictionText(text);
+        if (text && text !== "IDLE" && text !== "UNCERTAIN" && text !== "UNKNOWN SIGN" && text !== "NO HAND" && text !== "LOW CONFIDENCE" && text !== "ERROR") {
+            speakPredictionText(text, { force: true });
         } else {
-            alert("No confirmed sign currently detected on camera.");
+            updateSpeechStatus('ERROR', 'No confirmed sign detected yet', 'bg-warning text-dark');
         }
     }
 
-    function speakPredictionText(rawText) {
-        if (!('speechSynthesis' in window)) {
-            alert("Web Speech API is not supported in this browser.");
+    function speakPredictionText(rawText, options = {}) {
+        const force = Boolean(options.force);
+        if (isSpeakerMuted && !force) {
+            updateSpeechStatus('CANCELLED', 'Speaker is muted', 'bg-secondary');
+            return;
+        }
+        if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+            updateSpeechStatus('ERROR', 'Web Speech API not supported in this browser', 'bg-danger');
+            appendPipelineLog('SPEECH ERROR: window.speechSynthesis is not supported.');
             return;
         }
 
-        let cleanText = rawText;
+        let cleanText = String(rawText || '').trim();
+        if (!cleanText || cleanText === 'UNKNOWN SIGN' || cleanText === 'NO HAND' || cleanText === 'LOW CONFIDENCE' || cleanText === 'ERROR') {
+            updateSpeechStatus('ERROR', 'Empty or invalid text to speak', 'bg-warning text-dark');
+            return;
+        }
         if (cleanText.includes("_")) {
             cleanText = cleanText.replace(/_/g, " ").toLowerCase();
         }
+
+        // Queue deduplication: prevent accidental duplicate rapid speech unless forced
+        const nowMs = Date.now();
+        if (!force && cleanText === _lastQueuedSpeechText && (nowMs - _lastQueuedSpeechAt) < 1200) {
+            return;
+        }
+        _lastQueuedSpeechText = cleanText;
+        _lastQueuedSpeechAt = nowMs;
+
+        const synth = window.speechSynthesis;
+        const voices = (cachedSpeechVoices && cachedSpeechVoices.length > 0) ? cachedSpeechVoices : (synth.getVoices() || []);
+        const selectedLang = document.getElementById('ttsLanguageSelect')?.value || 'en-IN';
+        const chosenVoiceName = document.getElementById('ttsVoiceSelect')?.value || '';
+
+        let selectedVoice = null;
+        if (chosenVoiceName) {
+            selectedVoice = voices.find(v => v.name === chosenVoiceName) || null;
+        }
+        if (!selectedVoice) {
+            const langPrefix = selectedLang.split('-')[0].toLowerCase();
+            selectedVoice = voices.find(v => v.lang.toLowerCase() === selectedLang.toLowerCase())
+                || voices.find(v => v.lang.toLowerCase().startsWith(langPrefix))
+                || voices.find(v => /^en/i.test(v.lang))
+                || voices[0]
+                || null;
+        }
+
         const utterance = new SpeechSynthesisUtterance(cleanText);
-        
-        const rate = parseFloat(document.getElementById('ttsRateSlider').value) || 1.0;
-        utterance.rate = rate;
+        utterance.lang = selectedVoice ? selectedVoice.lang : selectedLang;
+        if (selectedVoice) utterance.voice = selectedVoice;
+        utterance.rate = parseFloat(document.getElementById('ttsRateSlider')?.value) || 1.0;
         utterance.pitch = 1.0;
         utterance.volume = 1.0;
 
+        // Anchor utterance globally to prevent Chromium GC premature termination
+        window._activeSpeechUtterance = utterance;
+
         const ind = document.getElementById('ttsAudioIndicator');
-        if (ind) ind.classList.remove('d-none');
-        
-        utterance.onend = () => {
-            if (ind) ind.classList.add('d-none');
+
+        utterance.onstart = () => {
+            if (ind) ind.classList.remove('d-none');
+            updateSpeechStatus('SPEAKING', `"${cleanText}" (${selectedVoice ? selectedVoice.name : selectedLang})`, 'bg-success');
+            appendPipelineLog(`Speaking: "${cleanText}" [${utterance.lang}]`);
         };
 
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(utterance);
+        utterance.onend = () => {
+            if (ind) ind.classList.add('d-none');
+            updateSpeechStatus('COMPLETED', `Spoke: "${cleanText}"`, 'bg-info text-dark');
+            appendPipelineLog(`Speech completed: "${cleanText}"`);
+            if (window._activeSpeechUtterance === utterance) {
+                window._activeSpeechUtterance = null;
+            }
+        };
+
+        utterance.onerror = (evt) => {
+            if (ind) ind.classList.add('d-none');
+            const errCode = evt?.error || 'unknown_error';
+            if (errCode === 'canceled' || errCode === 'interrupted') {
+                updateSpeechStatus('CANCELLED', `Interrupted: "${cleanText}"`, 'bg-secondary');
+                return;
+            }
+            updateSpeechStatus('ERROR', `Error: ${errCode}`, 'bg-danger');
+            appendPipelineLog(`SPEECH ERROR (${errCode}) for "${cleanText}"`);
+        };
+
+        updateSpeechStatus('QUEUED', `Queued: "${cleanText}"`, 'bg-warning text-dark');
+        appendPipelineLog(`Speech queued: "${cleanText}"`);
+
+        const dispatchSpeak = () => {
+            try {
+                if (synth.paused) synth.resume();
+                synth.speak(utterance);
+                setTimeout(() => {
+                    if (synth.paused) synth.resume();
+                }, 120);
+            } catch (err) {
+                updateSpeechStatus('ERROR', err.message, 'bg-danger');
+                appendPipelineLog(`SPEECH ERROR exception: ${err.message}`);
+            }
+        };
+
+        // Prevent overlap & Chrome/Windows silent-drop bug
+        if (synth.speaking || synth.pending) {
+            synth.cancel();
+            setTimeout(dispatchSpeak, 80);
+        } else {
+            dispatchSpeak();
+        }
     }
 
     // -------------------------------------------------------------
@@ -1736,6 +3168,8 @@
     document.addEventListener('DOMContentLoaded', () => {
         initCameraDevices();
         loadTestHistory();
+        renderWordBuffer();
+        renderSentenceDisplay();
     });
 </script>
 <!-- MediaPipe Hands & Camera Utils (Local with CDN fallback) -->

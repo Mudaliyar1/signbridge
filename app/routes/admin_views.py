@@ -377,7 +377,10 @@ async def admin_model_testing(request: Request, model_id: str):
         attach_media_url(s)
 
     from app.ml.inference import CustomSignInferenceService
+    from app.ml.pattern_recognizer import PatternRecognitionEngine
     availability = CustomSignInferenceService.check_model_availability(model_id)
+    pattern_availability = PatternRecognitionEngine.check_pattern_availability(model_id)
+    dataset_audit = await PatternRecognitionEngine.audit_dataset(model_id)
 
     return templates.TemplateResponse(
         request=request,
@@ -391,7 +394,9 @@ async def admin_model_testing(request: Request, model_id: str):
             "participants": participants,
             "samples": samples,
             "samples_count": len(samples),
-            "availability": availability
+            "availability": availability,
+            "pattern_availability": pattern_availability,
+            "dataset_audit": dataset_audit,
         }
     )
 

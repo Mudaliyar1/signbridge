@@ -1,0 +1,95 @@
+{
+  "model_id": "1ae91269-d39f-4569-85c3-636d7fc593b6",
+  "pattern_version": "landmark_pattern_v1",
+  "feature_dimension": 122,
+  "class_names": [
+    "A",
+    "B",
+    "C"
+  ],
+  "class_mapping": {
+    "0": "A",
+    "1": "B",
+    "2": "C"
+  },
+  "untrained_classes": [],
+  "total_stored_patterns": 4,
+  "samples_per_class": {
+    "A": 2,
+    "B": 1,
+    "C": 1
+  },
+  "participants": [
+    "Participant 001"
+  ],
+  "dynamic_available": true,
+  "dynamic_classes": [
+    "A"
+  ],
+  "total_dynamic_sequences": 1,
+  "knn_k": 1,
+  "trained_at": "2026-11-18T14:49:56Z",
+  "evaluation": {
+    "can_evaluate": false,
+    "strategy": "no_held_out_test_small_dataset",
+    "warning": "INSUFFICIENT DATA FOR HELD-OUT EVALUATION: One or more classes contain only 1 valid pattern. Training samples are NEVER reused as test samples; held-out generalization metrics cannot be claimed until >= 2 samples per class (ideally across >= 2 participants) are collected.",
+    "train_samples": 4,
+    "validation_samples": 0,
+    "test_samples": 0,
+    "class_distribution": {
+      "A": 2,
+      "B": 1,
+      "C": 1
+    },
+    "models": {}
+  },
+  "audit": {
+    "model_id": "1ae91269-d39f-4569-85c3-636d7fc593b6",
+    "status": "READY",
+    "dataset_ready": true,
+    "num_sign_classes": 3,
+    "num_parent_classes": 1,
+    "total_samples": 4,
+    "samples_per_class": {
+      "A": 2,
+      "B": 1,
+      "C": 1
+    },
+    "valid_patterns_per_class": {
+      "A": 2,
+      "B": 1,
+      "C": 1
+    },
+    "participants_per_class": {
+      "A": [
+        "Participant 001"
+      ],
+      "B": [
+        "Participant 001"
+      ],
+      "C": [
+        "Participant 001"
+      ]
+    },
+    "total_participants": 1,
+    "available_images": 3,
+    "available_videos": 1,
+    "valid_landmark_patterns": 4,
+    "missing_landmarks": 0,
+    "invalid_samples": 0,
+    "duplicate_patterns": 0,
+    "duplicate_urls": 0,
+    "class_imbalance_ratio": 2.0,
+    "trained_eligible_classes": [
+      "A",
+      "B",
+      "C"
+    ],
+    "untrained_classes": [],
+    "warnings": [
+      "Single-participant dataset (1 participant). Participant-independent generalization cannot be claimed until >= 2 participants are recorded.",
+      "Small sample count per sign: A (2), B (1), C (1). Capture at least 10-15 samples per sign at varied angles/distances for reliable recognition."
+    ],
+    "pattern_version": "landmark_pattern_v1"
+  }
+}

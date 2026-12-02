@@ -143,7 +143,7 @@ class CustomSignInferenceService:
 
         logger.info(f"Loading PyTorch checkpoint from {weights_path} onto {device}...")
         state_dict = torch.load(weights_path, map_location=device)
-        model.load_state_dict(state_dict)
+        model.load_state_dict(state_dict, strict=False)
         model.to(device)
         model.eval()
 
@@ -215,6 +215,12 @@ class CustomSignInferenceService:
             roi_rgb = img_rgb[py1:py2, px1:px2]
         else:
             roi_rgb = extract_hand_roi(img_rgb, roi=DEFAULT_HAND_ROI)
+            # If MediaPipe detector missed (e.g. pre-cropped sample or extreme zoom), verify via skin presence
+            if not is_hand_present:
+                is_skin, skin_occ, _ = detect_hand_presence(roi_rgb)
+                if is_skin:
+                    is_hand_present = True
+                    det["detection_method"] = "classical_contour"
 
         # Generate exact 224x224 preview JPEG for admin debugging
         preview_resized = cv2.resize(roi_rgb, (224, 224), interpolation=cv2.INTER_LINEAR)
@@ -254,6 +260,9 @@ class CustomSignInferenceService:
         class_mapping: dict[str, str] = meta.get("class_mapping", {})
         class_id_mapping: dict[str, str] = meta.get("class_id_mapping", {})
         output_text_mapping: dict[str, str] = meta.get("output_text_mapping", {})
+        sign_meaning_mapping: dict[str, str] = meta.get("sign_meaning_mapping", {})
+        spoken_text_mapping: dict[str, str] = meta.get("spoken_text_mapping", {})
+        recognition_type_mapping: dict[str, str] = meta.get("recognition_type_mapping", {})
         num_classes = len(probabilities)
 
         sorted_indices = np.argsort(probabilities)[::-1]
@@ -262,10 +271,16 @@ class CustomSignInferenceService:
             c_name = class_mapping.get(str(idx), f"Class_{idx}")
             c_id = class_id_mapping.get(str(idx), f"id_{idx}")
             c_out = output_text_mapping.get(str(idx), c_name.replace("_", " ").title())
+            c_mean = sign_meaning_mapping.get(str(idx), c_out or c_name)
+            c_spk = spoken_text_mapping.get(str(idx), c_out or c_mean)
+            c_rec = recognition_type_mapping.get(str(idx), "ALPHABET" if len(c_mean) <= 2 else "WORD")
             top_preds.append({
                 "class_id": c_id,
                 "class_name": c_name,
                 "output_text": c_out,
+                "sign_meaning": c_mean,
+                "spoken_text": c_spk,
+                "recognition_type": c_rec,
                 "confidence": float(round(probabilities[idx], 4))
             })
 
@@ -273,6 +288,9 @@ class CustomSignInferenceService:
         best_name = class_mapping.get(str(best_idx), f"Class_{best_idx}")
         best_id = class_id_mapping.get(str(best_idx), f"id_{best_idx}")
         best_output = output_text_mapping.get(str(best_idx), best_name.replace("_", " ").title())
+        best_meaning = sign_meaning_mapping.get(str(best_idx), best_output or best_name)
+        best_spoken = spoken_text_mapping.get(str(best_idx), best_output or best_meaning)
+        best_rec_type = recognition_type_mapping.get(str(best_idx), "ALPHABET" if len(best_meaning) <= 2 else "WORD")
         best_conf = float(round(probabilities[best_idx], 4))
 
         return {
@@ -288,6 +306,9 @@ class CustomSignInferenceService:
                 "class_id": best_id,
                 "class_name": best_name,
                 "output_text": best_output,
+                "sign_meaning": best_meaning,
+                "spoken_text": best_spoken,
+                "recognition_type": best_rec_type,
                 "confidence": best_conf,
                 "hand_roi_applied": True,
                 "handedness": primary_hand.get("handedness") if primary_hand else "Right",
@@ -295,6 +316,7 @@ class CustomSignInferenceService:
             },
             "top_predictions": top_preds,
             "all_probabilities": [float(p) for p in probabilities],
+            "class_probabilities": {class_mapping.get(str(i), f"Class_{i}"): float(round(probabilities[i], 4)) for i in range(num_classes)},
             "model_version": meta.get("version", "v1.0.0"),
             "inference_time_ms": round(latency_ms, 2)
         }
@@ -415,6 +437,9 @@ class CustomSignInferenceService:
         class_mapping: dict[str, str] = meta.get("class_mapping", {})
         class_id_mapping: dict[str, str] = meta.get("class_id_mapping", {})
         output_text_mapping: dict[str, str] = meta.get("output_text_mapping", {})
+        sign_meaning_mapping: dict[str, str] = meta.get("sign_meaning_mapping", {})
+        spoken_text_mapping: dict[str, str] = meta.get("spoken_text_mapping", {})
+        recognition_type_mapping: dict[str, str] = meta.get("recognition_type_mapping", {})
 
         sorted_indices = np.argsort(avg_probs)[::-1]
         top_preds = []
@@ -422,19 +447,32 @@ class CustomSignInferenceService:
             c_name = class_mapping.get(str(idx), f"Class_{idx}")
             c_id = class_id_mapping.get(str(idx), f"id_{idx}")
             c_out = output_text_mapping.get(str(idx), c_name.replace("_", " ").title())
+            c_mean = sign_meaning_mapping.get(str(idx), c_out or c_name)
+            c_spk = spoken_text_mapping.get(str(idx), c_out or c_mean)
+            c_rec = recognition_type_mapping.get(str(idx), "ALPHABET" if len(c_mean) <= 2 else "WORD")
             top_preds.append({
                 "class_id": c_id,
                 "class_name": c_name,
                 "output_text": c_out,
+                "sign_meaning": c_mean,
+                "spoken_text": c_spk,
+                "recognition_type": c_rec,
                 "confidence": float(round(avg_probs[idx], 4))
             })
 
         best_idx = int(sorted_indices[0])
         best_name = class_mapping.get(str(best_idx), f"Class_{best_idx}")
+        best_out = output_text_mapping.get(str(best_idx), best_name.replace("_", " ").title())
+        best_mean = sign_meaning_mapping.get(str(best_idx), best_out or best_name)
+        best_spk = spoken_text_mapping.get(str(best_idx), best_out or best_mean)
+        best_rec = recognition_type_mapping.get(str(best_idx), "ALPHABET" if len(best_mean) <= 2 else "WORD")
         final_prediction = {
             "class_id": class_id_mapping.get(str(best_idx), f"id_{best_idx}"),
             "class_name": best_name,
-            "output_text": output_text_mapping.get(str(best_idx), best_name.replace("_", " ").title()),
+            "output_text": best_out,
+            "sign_meaning": best_mean,
+            "spoken_text": best_spk,
+            "recognition_type": best_rec,
             "confidence": float(round(avg_probs[best_idx], 4))
         }
 
@@ -449,6 +487,8 @@ class CustomSignInferenceService:
             "architecture_note": "This is frame-based evaluation with confidence-weighted voting. It does not claim temporal sign recognition.",
             "final_prediction": final_prediction,
             "top_predictions": top_preds,
+            "class_probabilities": {class_mapping.get(str(i), f"Class_{i}"): float(round(avg_probs[i], 4)) for i in range(len(avg_probs))},
+            "all_probabilities": [float(p) for p in avg_probs],
             "total_frames_analyzed": len(analyzed_frames),
             "video_metadata": {
                 "duration_seconds": duration,
