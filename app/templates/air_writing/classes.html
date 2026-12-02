@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% block title %}Alphabet Classes - Air Writing{% endblock %}
+{% block header_title %}Air Writing &bull; Alphabet Classes{% endblock %}
+
+{% block content %}
+{% include "air_writing/_nav.html" %}
+
+{% if not selected_model %}
+<div class="alert alert-info">Create an Air Writing model in <a href="/admin/air-writing/models">Models</a> first.</div>
+{% else %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h5 class="text-white fw-bold m-0">Alphabet Classes for "{{ selected_model.name }}"</h5>
+        <small class="text-secondary">Only enabled classes with collected samples are included dynamically in CustomAirWritingCNN training.</small>
+    </div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary btn-sm" onclick="addPresetAZ()">
+            <i class="bi bi-grid-3x3-gap me-1"></i>Add Missing A–Z Preset
+        </button>
+        <button class="btn btn-info text-dark fw-semibold btn-sm" data-bs-toggle="modal" data-bs-target="#addAirClassModal">
+            <i class="bi bi-plus-lg me-1"></i>Add Alphabet Class
+        </button>
+    </div>
+</div>
+
+{% if classes|length == 0 %}
+<div class="card bg-surface border-secondary border-opacity-25 p-5 text-center">
+    <h5 class="text-white fw-bold">No Alphabet Classes Defined</h5>
+    <p class="text-secondary small">Add letters like H, E, L, O (or click Add Missing A–Z Preset) to begin collecting Air Writing samples.</p>
+</div>
+{% else %}
+<div class="card bg-surface border-secondary border-opacity-25">
+    <div class="table-responsive">
+        <table class="table table-dark table-hover align-middle m-0">
+            <thead class="text-secondary small text-uppercase">
+                <tr>
+                    <th class="ps-4">Letter</th>
+                    <th>Display Name</th>
+                    <th>Description</th>
+                    <th>Samples</th>
+                    <th>Status</th>
+                    <th class="text-end pe-4">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in classes %}
+                <tr>
+                    <td class="ps-4">
+                        <span class="badge bg-info text-dark fs-6 px-3 py-2 fw-bold">{{ c.label }}</span>
+                    </td>
+                    <td class="text-white fw-semibold">{{ c.display_name or ("Letter " ~ c.label) }}</td>
+                    <td class="text-secondary small">{{ c.description or "—" }}</td>
+                    <td>
+                        <span class="fw-bold text-white">{{ c.samples_count }}</span>
+                        <small class="text-secondary">/ {{ c.sample_goal }}</small>
+                    </td>
+                    <td>
+                        <div class="form-check form-switch m-0">
+                            <input class="form-check-input" type="checkbox" {% if c.is_enabled %}checked{% endif %}
+                                onchange="toggleAirClassEnabled('{{ c.id }}', this.checked)">
+                            <label class="form-check-label small {{ 'text-success' if c.is_enabled else 'text-secondary' }}">
+                                {{ 'Enabled' if c.is_enabled else 'Disabled' }}
+                            </label>
+                        </div>
+                    </td>
+                    <td class="text-end pe-4">
+                        <div class="btn-group btn-group-sm">
+                            <a href="/admin/air-writing/models/{{ selected_model.id }}/capture?class_id={{ c.id }}" class="btn btn-outline-primary">
+                                <i class="bi bi-pencil-square me-1"></i>Collect
+                            </a>
+                            <a href="/admin/air-writing/models/{{ selected_model.id }}/dataset?class_id={{ c.id }}" class="btn btn-outline-secondary">Samples</a>
+                            <button class="btn btn-outline-info" onclick="openEditAirClass('{{ c.id }}', '{{ c.label }}', '{{ c.display_name }}', '{{ c.description|e }}', {{ c.sample_goal }})">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <button class="btn btn-outline-danger" onclick="deleteAirClass('{{ c.id }}', '{{ c.label }}')">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- Add Modal -->
+<div class="modal fade" id="addAirClassModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-surface border-secondary border-opacity-50">
+            <div class="modal-header border-secondary border-opacity-25">
+                <h5 class="modal-title text-white fw-bold">Add Alphabet Class</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form onsubmit="handleAddAirClass(event)">
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Alphabet Character (A–Z)</label>
+                        <input type="text" id="newAirLabel" class="form-control text-uppercase" maxlength="5" placeholder="e.g. H" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Display Name</label>
+                        <input type="text" id="newAirDisplay" class="form-control" placeholder="e.g. Uppercase H">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Target Samples Per Letter</label>
+                        <input type="number" id="newAirGoal" class="form-control" value="10" min="1" max="200">
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label text-secondary small fw-semibold">Stroke Instructions (Optional)</label>
+                        <textarea id="newAirDesc" class="form-control" rows="2" placeholder="e.g. Two vertical bars connected by horizontal crossbar"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary border-opacity-25">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-info text-dark fw-semibold">Add Class</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal fade" id="editAirClassModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-surface border-secondary border-opacity-50">
+            <div class="modal-header border-secondary border-opacity-25">
+                <h5 class="modal-title text-white fw-bold">Edit Alphabet Class</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form onsubmit="handleEditAirClass(event)">
+                <input type="hidden" id="editAirClassId">
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Alphabet Label</label>
+                        <input type="text" id="editAirLabel" class="form-control text-uppercase" maxlength="5" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Display Name</label>
+                        <input type="text" id="editAirDisplay" class="form-control">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Target Samples Goal</label>
+                        <input type="number" id="editAirGoal" class="form-control" min="1" max="200">
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label text-secondary small fw-semibold">Description</label>
+                        <textarea id="editAirDesc" class="form-control" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary border-opacity-25">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const AIR_MODEL_ID = "{{ selected_model.id if selected_model else '' }}";
+
+async function handleAddAirClass(e) {
+    e.preventDefault();
+    const resp = await fetch(`/api/air-writing/models/${AIR_MODEL_ID}/classes`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            label: document.getElementById('newAirLabel').value.trim().toUpperCase(),
+            display_name: document.getElementById('newAirDisplay').value.trim(),
+            description: document.getElementById('newAirDesc').value.trim(),
+            sample_goal: parseInt(document.getElementById('newAirGoal').value, 10) || 10,
+            is_enabled: true
+        })
+    });
+    const data = await resp.json();
+    if (!resp.ok) { showToast(data.detail || 'Error creating class', 'error'); return; }
+    showToast(`Added alphabet '${data.label}'`, 'success');
+    setTimeout(() => window.location.reload(), 300);
+}
+
+async function addPresetAZ() {
+    if (!confirm('Add all missing uppercase letters A–Z to this Air Writing model?')) return;
+    const resp = await fetch(`/api/air-writing/models/${AIR_MODEL_ID}/classes/preset-az`, { method: 'POST' });
+    const data = await resp.json();
+    if (!resp.ok) { showToast(data.detail || 'Failed', 'error'); return; }
+    showToast(`Added ${data.created_count} new alphabet classes.`, 'success');
+    setTimeout(() => window.location.reload(), 400);
+}
+
+function openEditAirClass(id, label, display, desc, goal) {
+    document.getElementById('editAirClassId').value = id;
+    document.getElementById('editAirLabel').value = label;
+    document.getElementById('editAirDisplay').value = display;
+    document.getElementById('editAirDesc').value = desc;
+    document.getElementById('editAirGoal').value = goal;
+    new bootstrap.Modal(document.getElementById('editAirClassModal')).show();
+}
+
+async function handleEditAirClass(e) {
+    e.preventDefault();
+    const cid = document.getElementById('editAirClassId').value;
+    const resp = await fetch(`/api/air-writing/models/${AIR_MODEL_ID}/classes/${cid}`, {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            label: document.getElementById('editAirLabel').value.trim().toUpperCase(),
+            display_name: document.getElementById('editAirDisplay').value.trim(),
+            description: document.getElementById('editAirDesc').value.trim(),
+            sample_goal: parseInt(document.getElementById('editAirGoal').value, 10) || 10
+        })
+    });
+    const data = await resp.json();
+    if (!resp.ok) { showToast(data.detail || 'Update failed', 'error'); return; }
+    showToast(`Updated class '${data.label}'`, 'success');
+    setTimeout(() => window.location.reload(), 300);
+}
+
+async function toggleAirClassEnabled(cid, enabled) {
+    const resp = await fetch(`/api/air-writing/models/${AIR_MODEL_ID}/classes/${cid}`, {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ is_enabled: enabled })
+    });
+    if (resp.ok) showToast(`Class ${enabled ? 'enabled' : 'disabled'} for training.`, 'info');
+}
+
+async function deleteAirClass(cid, lbl) {
+    if (!confirm(`Delete alphabet class '${lbl}' and all its collected Air Writing samples?`)) return;
+    const resp = await fetch(`/api/air-writing/models/${AIR_MODEL_ID}/classes/${cid}`, { method: 'DELETE' });
+    const data = await resp.json();
+    if (!resp.ok) { showToast(data.detail || 'Delete failed', 'error'); return; }
+    showToast(data.message, 'success');
+    setTimeout(() => window.location.reload(), 300);
+}
+</script>
+{% endblock %}

@@ -37,19 +37,28 @@ class CloudinaryStorage:
             return f"{prefix}/models/{model_id}/samples/{subfolder}/{class_id}"
         return f"{prefix}/models/{model_id}/samples/{subfolder}"
 
+    @staticmethod
+    def get_air_writing_folder_path(model_id: str, class_id: str | None = None) -> str:
+        """Isolated Cloudinary folder path for Air Writing rendered character images."""
+        prefix = settings.CLOUDINARY_FOLDER_PREFIX.strip("/")
+        if class_id:
+            return f"{prefix}/air-writing/models/{model_id}/samples/{class_id}"
+        return f"{prefix}/air-writing/models/{model_id}/samples"
+
     @classmethod
     def upload_image(
         cls,
         file_input: Any,
         model_id: str,
         class_id: str | None = None,
-        public_id_suffix: str | None = None
+        public_id_suffix: str | None = None,
+        folder_override: str | None = None
     ) -> dict[str, Any]:
         """
         Uploads image to Cloudinary with resource_type='image'.
         Returns normalized metadata dictionary.
         """
-        folder = cls.get_folder_path(model_id, "IMAGE", class_id)
+        folder = folder_override or cls.get_folder_path(model_id, "IMAGE", class_id)
         asset_id = public_id_suffix or str(uuid.uuid4())
         
         try:

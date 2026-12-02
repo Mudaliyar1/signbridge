@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Air Writing Overview{% endblock %}
+{% block header_title %}Air Writing Recognition &bull; Overview{% endblock %}
+
+{% block content %}
+{% include "air_writing/_nav.html" %}
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="card stat-card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-body p-3">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-secondary small fw-semibold text-uppercase">Air Writing Models</span>
+                    <i class="bi bi-boxes text-info fs-5"></i>
+                </div>
+                <h3 class="fw-bold text-white mb-1">{{ models_count }}</h3>
+                <small class="text-secondary">Dedicated handwriting CNNs</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card stat-card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-body p-3">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-secondary small fw-semibold text-uppercase">Alphabet Classes</span>
+                    <i class="bi bi-alphabet-uppercase text-warning fs-5"></i>
+                </div>
+                <h3 class="fw-bold text-white mb-1">{{ classes_count }}</h3>
+                <small class="text-secondary">Custom character vocabularies</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card stat-card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-body p-3">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-secondary small fw-semibold text-uppercase">Collected Samples</span>
+                    <i class="bi bi-images text-success fs-5"></i>
+                </div>
+                <h3 class="fw-bold text-white mb-1">{{ samples_count }}</h3>
+                <small class="text-secondary">Isolated from ISL samples</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card stat-card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-body p-3">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-secondary small fw-semibold text-uppercase">Training Runs</span>
+                    <i class="bi bi-lightning-charge text-primary fs-5"></i>
+                </div>
+                <h3 class="fw-bold text-white mb-1">{{ runs_count }}</h3>
+                <small class="text-secondary">Custom CNN checkpoints</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-header bg-transparent border-bottom border-secondary border-opacity-25 py-3">
+                <h6 class="m-0 text-white fw-bold"><i class="bi bi-signpost-split text-info me-2"></i>Air Writing End-to-End Pipeline</h6>
+            </div>
+            <div class="card-body p-4">
+                <div class="list-group list-group-flush bg-transparent">
+                    <div class="list-group-item bg-transparent text-light border-secondary border-opacity-25 px-0">
+                        <strong class="text-info">1. Create Air Writing Model &amp; Alphabet Classes</strong>
+                        <p class="text-secondary small mb-0">Add custom alphabet classes (e.g., H, E, L, O or A–Z) cleanly per model without affecting ISL.</p>
+                    </div>
+                    <div class="list-group-item bg-transparent text-light border-secondary border-opacity-25 px-0">
+                        <strong class="text-info">2. Collect Custom Air-Written Drawings</strong>
+                        <p class="text-secondary small mb-0">Index finger extended draws; index + middle extended lifts virtual pen for multi-stroke letters (A, E, F, H, T).</p>
+                    </div>
+                    <div class="list-group-item bg-transparent text-light border-secondary border-opacity-25 px-0">
+                        <strong class="text-info">3. Train Lightweight Custom PyTorch CNN</strong>
+                        <p class="text-secondary small mb-0">Trains directly on your collected character drawings (optional EMNIST supplement available) with real confusion matrix &amp; metrics.</p>
+                    </div>
+                    <div class="list-group-item bg-transparent text-light border-0 px-0">
+                        <strong class="text-info">4. Air-to-Speech Word Formation (2s Inactivity Speech)</strong>
+                        <p class="text-secondary small mb-0">Recognizes sequential characters into words/sentences (H &rarr; HE &rarr; HEL &rarr; HELL &rarr; HELLO) and speaks automatically after 2 seconds idle.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-header bg-transparent border-bottom border-secondary border-opacity-25 py-3">
+                <h6 class="m-0 text-white fw-bold"><i class="bi bi-play-btn-fill text-success me-2"></i>Quick Actions</h6>
+            </div>
+            <div class="card-body p-4 d-flex flex-column gap-2">
+                <a href="/admin/air-writing/models" class="btn btn-outline-info text-start">
+                    <i class="bi bi-boxes me-2"></i>Manage / Create Air Writing Models
+                </a>
+                {% if selected_model %}
+                <a href="/admin/air-writing/models/{{ selected_model.id }}/classes" class="btn btn-outline-light text-start">
+                    <i class="bi bi-alphabet-uppercase me-2"></i>Configure Alphabet Classes ({{ selected_model.classes_count }})
+                </a>
+                <a href="/admin/air-writing/models/{{ selected_model.id }}/capture" class="btn btn-outline-primary text-start">
+                    <i class="bi bi-pencil-square me-2"></i>Open Air Capture Studio ({{ selected_model.samples_count }} samples)
+                </a>
+                <a href="/admin/air-writing/models/{{ selected_model.id }}/training" class="btn btn-outline-warning text-start">
+                    <i class="bi bi-lightning-charge me-2"></i>Train Custom Air Writing CNN
+                </a>
+                <a href="/admin/air-writing/models/{{ selected_model.id }}/testing" class="btn btn-success text-start fw-semibold">
+                    <i class="bi bi-mic-fill me-2"></i>Launch Live Air-to-Speech Testing Studio
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

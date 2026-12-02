@@ -30,8 +30,8 @@
       "f1_macro": 1.0,
       "f1_weighted": 1.0,
       "roc_auc": 1.0,
-      "inference_time_ms": 2.418,
-      "training_duration_s": 0.001
+      "inference_time_ms": 68.75,
+      "training_duration_s": 0.002
     },
     {
       "algorithm": "SVM",
@@ -41,8 +41,8 @@
       "f1_macro": 1.0,
       "f1_weighted": 1.0,
       "roc_auc": 0.0,
-      "inference_time_ms": 0.32,
-      "training_duration_s": 0.006
+      "inference_time_ms": 1.558,
+      "training_duration_s": 0.035
     },
     {
       "algorithm": "Decision Tree",
@@ -52,8 +52,8 @@
       "f1_macro": 1.0,
       "f1_weighted": 1.0,
       "roc_auc": 1.0,
-      "inference_time_ms": 0.29,
-      "training_duration_s": 0.003
+      "inference_time_ms": 0.328,
+      "training_duration_s": 0.009
     }
   ],
   "best_model": {
@@ -64,10 +64,10 @@
     "f1_macro": 1.0,
     "f1_weighted": 1.0,
     "roc_auc": 1.0,
-    "inference_time_ms": 2.418,
-    "training_duration_s": 0.001
+    "inference_time_ms": 68.75,
+    "training_duration_s": 0.002
   },
-  "trained_at": 1795013157.8952034,
+  "trained_at": 1796234812.9374366,
   "models": {
     "KNN": {
       "path": "D:\\signbridge\\storage\\models\\8f1f0a56-5068-4386-a36f-2f83f4e8d968\\classical\\knn_model.joblib",
@@ -123,8 +123,8 @@
             "support": 2.0
           }
         },
-        "inference_time_ms": 2.418,
-        "training_duration_s": 0.001
+        "inference_time_ms": 68.75,
+        "training_duration_s": 0.002
       }
     },
     "SVM": {
@@ -182,8 +182,8 @@
             "support": 2.0
           }
         },
-        "inference_time_ms": 0.32,
-        "training_duration_s": 0.006
+        "inference_time_ms": 1.558,
+        "training_duration_s": 0.035
       }
     },
     "Decision Tree": {
@@ -241,8 +241,8 @@
             "support": 2.0
           }
         },
-        "inference_time_ms": 0.29,
-        "training_duration_s": 0.003
+        "inference_time_ms": 0.328,
+        "training_duration_s": 0.009
       }
     }
   }

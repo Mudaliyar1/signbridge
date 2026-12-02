@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     STORAGE_DIR: Path = BASE_DIR / "storage"
     DATASETS_DIR: Path = BASE_DIR / "storage" / "datasets"
     MODELS_DIR: Path = BASE_DIR / "storage" / "models"
+    AIR_WRITING_DIR: Path = BASE_DIR / "storage" / "air_writing"
     
     # Media & Upload Validation
     MAX_IMAGE_SIZE_MB: int = 20
@@ -44,3 +45,4 @@ settings = Settings()
 # Ensure directories exist
 settings.DATASETS_DIR.mkdir(parents=True, exist_ok=True)
 settings.MODELS_DIR.mkdir(parents=True, exist_ok=True)
+settings.AIR_WRITING_DIR.mkdir(parents=True, exist_ok=True)

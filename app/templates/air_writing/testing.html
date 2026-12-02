@@ -1,0 +1,337 @@
+{% extends "base.html" %}
+{% block title %}Air Writing — Air-to-Speech Testing Studio{% endblock %}
+{% block header_title %}Air Writing — Air-to-Speech{% endblock %}
+
+{% block content %}
+{% include "air_writing/_nav.html" %}
+
+{% if not selected_model %}
+<div class="alert alert-info">Create an Air Writing model in <a href="/admin/air-writing/models">Models</a> first.</div>
+{% else %}
+
+{% if not selected_model.readiness.ready %}
+<div class="alert alert-warning border-warning bg-warning bg-opacity-10 mb-4">
+    <i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>
+    <strong>Model Not Trained Yet:</strong> Collect samples in <a href="/admin/air-writing/models/{{ selected_model.id }}/capture" class="alert-link">Capture Studio</a> and train in <a href="/admin/air-writing/models/{{ selected_model.id }}/training" class="alert-link">Training Center</a> before running predictions.
+</div>
+{% endif %}
+
+<!-- Supported Classes Banner -->
+<div class="card bg-surface border-secondary border-opacity-25 p-3 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="small text-secondary">
+            <strong>Model:</strong> <span class="text-white">{{ selected_model.name }}</span> &bull;
+            <strong>Version:</strong> <span class="text-info">{{ selected_model.readiness.version or 'Untrained' }}</span> &bull;
+            <strong>Supported Alphabet Classes:</strong>
+            {% if selected_model.readiness.supported_classes %}
+                {% for ch in selected_model.readiness.supported_classes %}
+                <span class="badge bg-dark border border-secondary text-light">{{ ch }}</span>
+                {% endfor %}
+            {% else %}
+                <span class="text-warning">None trained yet</span>
+            {% endif %}
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span id="airHandStatus" class="badge bg-secondary">No Hand Detected</span>
+            <span id="airCameraStatus" class="badge bg-secondary">Camera Off</span>
+        </div>
+    </div>
+</div>
+
+<!-- Row 1: Side-by-Side Live Camera + Digital Drawing Canvas (Responsive Stacked on Mobile) -->
+<div class="row g-4 mb-4">
+    <!-- Live Camera Panel -->
+    <div class="col-12 col-lg-6">
+        <div class="card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-header bg-transparent border-secondary border-opacity-25 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h6 class="m-0 text-white fw-bold"><i class="bi bi-camera-video-fill text-primary me-2"></i>Live Camera &amp; Finger Tracking</h6>
+                <small id="airTipCoords" class="text-info font-monospace">Index Tip: --</small>
+            </div>
+            <div class="card-body p-0 bg-black position-relative d-flex align-items-center justify-content-center" style="aspect-ratio: 4/3; overflow: hidden;">
+                <video id="airVideo" autoplay playsinline muted class="w-100 h-100" style="object-fit: cover;"></video>
+                <canvas id="airOverlayCanvas" class="position-absolute top-0 start-0 w-100 h-100" style="pointer-events: none; z-index: 5;"></canvas>
+                <div id="airCameraErrorOverlay" class="position-absolute text-center p-4 d-none" style="z-index: 20;">
+                    <i class="bi bi-camera-video-off text-danger fs-1 mb-2 d-block"></i>
+                    <p id="airCameraErrorMsg" class="text-secondary small">Camera permission needed.</p>
+                </div>
+            </div>
+            <div class="card-footer bg-surface border-secondary border-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <button id="btnStartCamera" class="btn btn-primary btn-sm fw-semibold" onclick="AirWritingApp.startCamera()">
+                        <i class="bi bi-play-fill me-1"></i>Start Camera
+                    </button>
+                    <button id="btnStopCamera" class="btn btn-outline-danger btn-sm d-none" onclick="AirWritingApp.stopCamera(true)">
+                        <i class="bi bi-stop-fill me-1"></i>Stop
+                    </button>
+                    <select id="airCameraSelect" class="form-select form-select-sm" style="max-width: 170px;" onchange="AirWritingApp.switchCamera(this.value)"></select>
+                </div>
+                <div class="form-check form-switch m-0">
+                    <input class="form-check-input" type="checkbox" id="airMirrorToggle" {% if air_settings.selfie_mirror %}checked{% endif %}>
+                    <label class="form-check-label small text-secondary" for="airMirrorToggle">Mirror Camera</label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Digital Drawing Canvas Panel -->
+    <div class="col-12 col-lg-6">
+        <div class="card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-header bg-transparent border-secondary border-opacity-25 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h6 class="m-0 text-white fw-bold"><i class="bi bi-pencil-fill text-info me-2"></i>Digital Drawing Canvas</h6>
+                <div class="d-flex align-items-center gap-2">
+                    <span id="airStrokeCountBadge" class="badge bg-dark border border-secondary text-light">Strokes: 0</span>
+                    <span id="airModeBadge" class="badge bg-secondary fs-6 px-3 py-1">WAITING FOR HAND</span>
+                </div>
+            </div>
+            <div class="card-body p-3 d-flex flex-column align-items-center justify-content-center bg-black">
+                <div class="position-relative border border-secondary border-opacity-50 rounded-3 overflow-hidden" style="width: 100%; max-width: 400px; aspect-ratio: 1/1;">
+                    <canvas id="airDrawCanvas" width="480" height="480" class="w-100 h-100 d-block"></canvas>
+                    <canvas id="airCursorCanvas" width="480" height="480" class="position-absolute top-0 start-0 w-100 h-100" style="touch-action: none; cursor: crosshair;"></canvas>
+                </div>
+
+                <!-- Open Palm 500ms Confirmation Progress Bar -->
+                <div id="airPalmProgressWrap" class="w-100 mt-2 d-none" style="max-width: 400px;">
+                    <div class="small text-info text-center mb-1 fw-semibold">Open Palm Detected — Holding to Confirm Character...</div>
+                    <div class="progress" style="height: 8px;">
+                        <div id="airPalmProgressBar" class="progress-bar bg-info" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <div class="small text-secondary mt-2 text-center">
+                    <span class="badge bg-success">DRAWING</span> Index up &bull;
+                    <span class="badge bg-warning text-dark">PEN LIFTED</span> Index+Middle up (for A, E, F, H, T) &bull;
+                    <span class="badge bg-info text-dark">CONFIRM</span> Open Palm (0.5s) or Mouse/Touch
+                </div>
+            </div>
+            <div class="card-footer bg-surface border-secondary border-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <label class="small text-secondary m-0">Pen</label>
+                    <input type="range" id="airThicknessSlider" min="4" max="24" value="{{ air_settings.stroke_thickness }}" class="form-range" style="width: 80px;">
+                    <span id="airThicknessVal" class="small text-light">{{ air_settings.stroke_thickness }}px</span>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-outline-warning btn-sm" onclick="AirWritingApp.undoStroke()">Undo Stroke</button>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="AirWritingApp.clearCharacter()">Clear Char</button>
+                    <button class="btn btn-info text-dark fw-bold btn-sm" onclick="AirWritingApp.confirmNextCharacter()">
+                        <i class="bi bi-check2-circle me-1"></i>Next Character
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Row 2: Recognition Panel, Text Buffer & Speech Panel -->
+<div class="row g-4 mb-4">
+    <!-- Recognition & Image Upload Panel -->
+    <div class="col-lg-4">
+        <div class="card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-header bg-transparent border-secondary border-opacity-25 py-3 d-flex justify-content-between align-items-center">
+                <h6 class="m-0 text-white fw-bold"><i class="bi bi-cpu text-info me-2"></i>Character Recognition</h6>
+                <span id="airConfidenceBadge" class="badge bg-dark border border-secondary text-secondary">Ready</span>
+            </div>
+            <div class="card-body p-3">
+                <div class="d-flex align-items-center gap-3 p-3 bg-dark rounded border border-secondary border-opacity-25 mb-3">
+                    <div class="display-3 fw-bold text-info text-center" style="min-width: 72px;" id="airLastCharDisplay">--</div>
+                    <img id="airPreprocessPreview" alt="64x64 preview" class="d-none border border-info rounded" style="width: 64px; height: 64px; image-rendering: pixelated;">
+                    <div class="small" id="airRecognitionStatus">
+                        <span class="text-secondary">Draw a letter and hold Open Palm or click Next Character.</span>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <small class="text-secondary d-block mb-1">Top 3 Alternatives (click to manually pick if needed):</small>
+                    <div id="airTop3Container" class="d-flex flex-wrap gap-2"></div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label text-secondary small d-flex justify-content-between m-0">
+                        <span>Confidence Threshold</span>
+                        <span id="airConfVal" class="text-light">{{ (air_settings.confidence_threshold * 100)|round|int }}%</span>
+                    </label>
+                    <input type="range" id="airConfSlider" min="0.15" max="0.90" step="0.05" value="{{ air_settings.confidence_threshold }}" class="form-range">
+                </div>
+
+                <!-- Uploaded Image Testing (Unified Preprocessing) -->
+                <div class="pt-3 border-top border-secondary border-opacity-25">
+                    <label class="form-label text-secondary small fw-semibold mb-1">Test Uploaded Handwritten Image</label>
+                    <div class="input-group input-group-sm">
+                        <input type="file" id="uploadCharImageInput" accept="image/*" class="form-control">
+                        <button class="btn btn-outline-info" type="button" onclick="predictUploadedAirImage()">Recognize</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Accumulated Text Buffer Panel -->
+    <div class="col-lg-4">
+        <div class="card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-header bg-transparent border-secondary border-opacity-25 py-3 d-flex justify-content-between align-items-center">
+                <h6 class="m-0 text-white fw-bold"><i class="bi bi-card-text text-success me-2"></i>Accumulated Text Buffer</h6>
+                <button class="btn btn-sm btn-outline-secondary" onclick="AirWritingApp.copyText()">
+                    <i class="bi bi-clipboard me-1"></i>Copy
+                </button>
+            </div>
+            <div class="card-body p-3 d-flex flex-column gap-2">
+                <textarea id="airTextBufferInput" rows="4" class="form-control fs-4 fw-bold text-white tracking-wide"
+                    placeholder="Recognized letters accumulate here (e.g. H -> HE -> HELLO)..."></textarea>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-outline-light btn-sm" onclick="AirWritingApp.addSpace()">Add Space</button>
+                    <button class="btn btn-outline-warning btn-sm" onclick="AirWritingApp.backspace()">Backspace</button>
+                    <button class="btn btn-outline-info btn-sm" onclick="AirWritingApp.continueText()">Continue Text</button>
+                    <button class="btn btn-outline-danger btn-sm" onclick="AirWritingApp.clearText()">Clear Text</button>
+                </div>
+
+                <div class="mt-auto pt-2 border-top border-secondary border-opacity-25 d-flex justify-content-between align-items-center">
+                    <small class="text-secondary">Preserves repeated letters (e.g. LL in HELLO).</small>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="AirWritingApp.resetSession()">Start New Session</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Speech Panel (Mandatory 2-Second Inactivity Speech) -->
+    <div class="col-lg-4">
+        <div class="card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-header bg-transparent border-secondary border-opacity-25 py-3 d-flex justify-content-between align-items-center">
+                <h6 class="m-0 text-white fw-bold"><i class="bi bi-volume-up-fill text-primary me-2"></i>Air-to-Speech Controller</h6>
+                <span id="airSpeechStatusBadge" class="badge bg-secondary">Ready</span>
+            </div>
+            <div class="card-body p-3 d-flex flex-column gap-2">
+                <div class="p-2 bg-dark rounded border border-secondary border-opacity-25">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="text-secondary">Inactivity Speech Countdown</span>
+                        <span id="airCountdownText" class="text-info fw-bold">Idle</span>
+                    </div>
+                    <div class="progress" style="height: 8px;">
+                        <div id="airCountdownBar" class="progress-bar bg-primary" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center">
+                    <div class="form-check form-switch m-0">
+                        <input class="form-check-input" type="checkbox" id="airAutoSpeakToggle" {% if air_settings.auto_speak_enabled %}checked{% endif %}>
+                        <label class="form-check-label small text-light" for="airAutoSpeakToggle">Auto-Speak After Idle</label>
+                    </div>
+                    <div class="form-check form-switch m-0">
+                        <input class="form-check-input" type="checkbox" id="airAutoConfirmToggle" {% if air_settings.auto_confirm_after_idle %}checked{% endif %}>
+                        <label class="form-check-label small text-light" for="airAutoConfirmToggle">Auto-Finalize Last Char</label>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="form-label text-secondary small d-flex justify-content-between m-0">
+                        <span>Inactivity Delay (Default 2.0s)</span>
+                        <span id="airSpeechDelayVal" class="text-light">{{ air_settings.speech_delay_seconds }}s</span>
+                    </label>
+                    <input type="range" id="airSpeechDelaySlider" min="1.0" max="5.0" step="0.5" value="{{ air_settings.speech_delay_seconds }}" class="form-range">
+                </div>
+
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label text-secondary small d-flex justify-content-between m-0">
+                            <span>Rate</span><span id="airRateVal">{{ air_settings.speech_rate }}x</span>
+                        </label>
+                        <input type="range" id="airRateSlider" min="0.5" max="1.8" step="0.1" value="{{ air_settings.speech_rate }}" class="form-range">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label text-secondary small d-flex justify-content-between m-0">
+                            <span>Volume</span><span id="airVolumeVal">{{ (air_settings.speech_volume * 100)|round|int }}%</span>
+                        </label>
+                        <input type="range" id="airVolumeSlider" min="0.0" max="1.0" step="0.1" value="{{ air_settings.speech_volume }}" class="form-range">
+                    </div>
+                </div>
+
+                <select id="airVoiceSelect" class="form-select form-select-sm"></select>
+
+                <button class="btn btn-primary fw-semibold w-100 mt-1" onclick="AirWritingApp.speakNow()">
+                    <i class="bi bi-megaphone-fill me-1"></i>Speak Now
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Row 3: Session History -->
+<div class="card bg-surface border-secondary border-opacity-25">
+    <div class="card-header bg-transparent border-secondary border-opacity-25 py-3">
+        <h6 class="m-0 text-white fw-bold"><i class="bi bi-clock-history text-warning me-2"></i>Session Speech History</h6>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-dark table-hover align-middle m-0">
+            <thead class="text-secondary small text-uppercase">
+                <tr>
+                    <th class="ps-3">Time</th>
+                    <th>Recognized &amp; Spoken Text</th>
+                    <th>Trigger</th>
+                    <th class="text-end pe-3">Replay</th>
+                </tr>
+            </thead>
+            <tbody id="airSessionHistoryBody"></tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/vendor/mediapipe/hands.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js';"></script>
+<script src="/static/js/air_writing.js"></script>
+<script>
+const TEST_AIR_MODEL_ID = "{{ selected_model.id if selected_model else '' }}";
+
+async function predictUploadedAirImage() {
+    const inp = document.getElementById('uploadCharImageInput');
+    if (!inp?.files?.length) {
+        showToast('Choose an image file first.', 'error');
+        return;
+    }
+    const fd = new FormData();
+    fd.append('file', inp.files[0]);
+    fd.append('confidence_threshold', document.getElementById('airConfSlider')?.value || '0.45');
+
+    const resp = await fetch(`/api/air-writing/models/${TEST_AIR_MODEL_ID}/testing/upload-predict`, {
+        method: 'POST',
+        body: fd
+    });
+    const data = await resp.json();
+    const preview = document.getElementById('airPreprocessPreview');
+    if (data.preprocessed_preview_base64 && preview) {
+        preview.src = data.preprocessed_preview_base64;
+        preview.classList.remove('d-none');
+    }
+    if (data.recognized && data.character) {
+        document.getElementById('airLastCharDisplay').textContent = data.character;
+        document.getElementById('airConfidenceBadge').className = 'badge bg-success';
+        document.getElementById('airConfidenceBadge').textContent = `${(data.confidence * 100).toFixed(1)}%`;
+        document.getElementById('airRecognitionStatus').innerHTML = `<span class="text-success">Uploaded image recognized as '${data.character}'</span>`;
+        AirWritingApp.pickAlternative(data.character);
+    } else {
+        document.getElementById('airLastCharDisplay').textContent = '?';
+        document.getElementById('airRecognitionStatus').innerHTML = `<span class="text-warning">${data.message || 'Character not recognized'}</span>`;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (TEST_AIR_MODEL_ID) {
+        AirWritingApp.init({
+            mode: 'testing',
+            modelId: TEST_AIR_MODEL_ID,
+            settings: {
+                speechDelaySeconds: {{ air_settings.speech_delay_seconds | default(2.0) }},
+                autoSpeakEnabled: {{ 'true' if air_settings.auto_speak_enabled else 'false' }},
+                speechRate: {{ air_settings.speech_rate | default(1.0) }},
+                speechVolume: {{ air_settings.speech_volume | default(1.0) }},
+                confidenceThreshold: {{ air_settings.confidence_threshold | default(0.45) }},
+                openPalmConfirmMs: {{ air_settings.open_palm_confirm_ms | default(500) }},
+                strokeThickness: {{ air_settings.stroke_thickness | default(12) }},
+                autoConfirmAfterIdle: {{ 'true' if air_settings.auto_confirm_after_idle else 'false' }},
+                selfieMirror: {{ 'true' if air_settings.selfie_mirror else 'false' }}
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

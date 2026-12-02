@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Air Writing Training Results{% endblock %}
+{% block header_title %}Air Writing &bull; Training Results &amp; Analytics{% endblock %}
+
+{% block content %}
+{% include "air_writing/_nav.html" %}
+
+{% if not selected_model %}
+<div class="alert alert-info">Create an Air Writing model first.</div>
+{% elif not latest_run %}
+<div class="card bg-surface border-secondary border-opacity-25 p-5 text-center">
+    <h5 class="text-white fw-bold">No Evaluation Results Yet</h5>
+    <p class="text-secondary small mb-3">Train your Air Writing model in Training Center to generate genuine metrics and confusion matrices.</p>
+    <div><a href="/admin/air-writing/models/{{ selected_model.id }}/training" class="btn btn-warning text-dark fw-semibold">Go to Training Center</a></div>
+</div>
+{% else %}
+
+{% if latest_run.evaluation_note %}
+<div class="alert alert-warning border-warning bg-warning bg-opacity-10 text-light small mb-4">
+    <i class="bi bi-info-circle-fill text-warning me-2"></i>{{ latest_run.evaluation_note }}
+</div>
+{% endif %}
+
+<!-- Top Metrics Grid -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-2">
+        <div class="card bg-surface border-secondary border-opacity-25 p-3 text-center">
+            <small class="text-secondary">Train Accuracy</small>
+            <h4 class="fw-bold text-success m-0">{{ latest_run.final_train_acc }}%</h4>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card bg-surface border-secondary border-opacity-25 p-3 text-center">
+            <small class="text-secondary">Val Accuracy</small>
+            <h4 class="fw-bold text-info m-0">{{ (latest_run.final_val_acc ~ '%') if latest_run.final_val_acc is not none else 'N/A' }}</h4>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card bg-surface border-secondary border-opacity-25 p-3 text-center">
+            <small class="text-secondary">Test Accuracy</small>
+            <h4 class="fw-bold text-white m-0">{{ (latest_run.test_accuracy ~ '%') if latest_run.test_accuracy is not none else 'N/A' }}</h4>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card bg-surface border-secondary border-opacity-25 p-3 text-center">
+            <small class="text-secondary">Macro Precision</small>
+            <h4 class="fw-bold text-white m-0">{{ (latest_run.precision_macro ~ '%') if latest_run.precision_macro is not none else 'N/A' }}</h4>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card bg-surface border-secondary border-opacity-25 p-3 text-center">
+            <small class="text-secondary">Macro Recall</small>
+            <h4 class="fw-bold text-white m-0">{{ (latest_run.recall_macro ~ '%') if latest_run.recall_macro is not none else 'N/A' }}</h4>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card bg-surface border-secondary border-opacity-25 p-3 text-center">
+            <small class="text-secondary">Macro F1-Score</small>
+            <h4 class="fw-bold text-warning m-0">{{ (latest_run.f1_macro ~ '%') if latest_run.f1_macro is not none else 'N/A' }}</h4>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Class Distribution & Preprocessing Info -->
+    <div class="col-lg-5">
+        <div class="card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-header bg-transparent border-secondary border-opacity-25 py-3">
+                <h6 class="m-0 text-white fw-bold">Dataset Class Distribution &amp; Preprocessing</h6>
+            </div>
+            <div class="card-body p-4">
+                <p class="small text-secondary mb-3">
+                    Source: <strong class="text-light">{{ latest_run.dataset_source }}</strong> &bull;
+                    Pipeline: <code>air_char_v1</code> (bounding box crop &rarr; aspect-preserving pad &rarr; 64x64 grayscale white-on-black).
+                </p>
+                {% set max_cnt = (distribution | map(attribute='count') | max) if distribution else 1 %}
+                {% for d in distribution %}
+                <div class="mb-2">
+                    <div class="d-flex justify-content-between small">
+                        <span class="fw-bold text-white">{{ d.label }}</span>
+                        <span class="text-info">{{ d.count }} valid samples</span>
+                    </div>
+                    <div class="progress" style="height: 7px;">
+                        <div class="progress-bar bg-info" style="width: {{ ((d.count / (max_cnt or 1)) * 100)|round|int }}%;"></div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Confusion Matrix -->
+    <div class="col-lg-7">
+        <div class="card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-header bg-transparent border-secondary border-opacity-25 py-3">
+                <h6 class="m-0 text-white fw-bold">Held-Out Test Confusion Matrix ({{ latest_run.test_samples }} test samples)</h6>
+            </div>
+            <div class="card-body p-4">
+                {% if latest_run.confusion_matrix %}
+                <div class="table-responsive">
+                    <table class="table table-dark table-bordered table-sm text-center align-middle m-0">
+                        <thead>
+                            <tr class="text-secondary small">
+                                <th>True \ Pred</th>
+                                {% for lbl in latest_run.supported_classes %}
+                                <th class="text-info">{{ lbl }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r_idx in range(latest_run.supported_classes|length) %}
+                            <tr>
+                                <th class="text-info small">{{ latest_run.supported_classes[r_idx] }}</th>
+                                {% for c_idx in range(latest_run.supported_classes|length) %}
+                                {% set val = latest_run.confusion_matrix[r_idx][c_idx] %}
+                                <td class="{{ 'bg-success bg-opacity-25 text-success fw-bold' if (r_idx == c_idx and val > 0) else ('bg-danger bg-opacity-25 text-danger fw-bold' if val > 0 else 'text-secondary') }}">
+                                    {{ val }}
+                                </td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small m-0">Collect &ge;2 valid samples per alphabet class and retrain to unlock held-out confusion matrix evaluation.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Actual Evaluated Test Sample Previews -->
+{% if latest_run.sample_examples %}
+<div class="card bg-surface border-secondary border-opacity-25 mb-4">
+    <div class="card-header bg-transparent border-secondary border-opacity-25 py-3">
+        <h6 class="m-0 text-white fw-bold">Actual Held-Out Test Character Predictions</h6>
+    </div>
+    <div class="card-body p-4">
+        <div class="row g-3">
+            {% for ex in latest_run.sample_examples %}
+            <div class="col-6 col-sm-4 col-md-2">
+                <div class="p-2 bg-dark rounded border {{ 'border-success' if ex.correct else 'border-danger' }} text-center">
+                    <img src="{{ ex.preview_base64 }}" alt="{{ ex.expected }}" class="img-fluid mb-2 rounded" style="width: 64px; height: 64px; image-rendering: pixelated;">
+                    <div class="small text-secondary">True: <strong class="text-white">{{ ex.expected }}</strong></div>
+                    <div class="small {{ 'text-success' if ex.correct else 'text-danger' }} fw-bold">Pred: {{ ex.predicted }}</div>
+                    <div class="text-secondary" style="font-size: 0.72rem;">{{ ex.confidence_pct }}%</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Epoch Loss & Accuracy Table -->
+<div class="card bg-surface border-secondary border-opacity-25">
+    <div class="card-header bg-transparent border-secondary border-opacity-25 py-3">
+        <h6 class="m-0 text-white fw-bold">Epoch Training History ({{ latest_run.version }})</h6>
+    </div>
+    <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+        <table class="table table-dark table-sm table-hover align-middle m-0">
+            <thead class="text-secondary small">
+                <tr>
+                    <th class="ps-3">Epoch</th>
+                    <th>Train Loss</th>
+                    <th>Train Acc</th>
+                    <th>Val Loss</th>
+                    <th>Val Acc</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ep in latest_run.metrics %}
+                <tr>
+                    <td class="ps-3">{{ ep.epoch }}</td>
+                    <td>{{ ep.train_loss }}</td>
+                    <td class="text-success">{{ ep.train_acc }}%</td>
+                    <td>{{ ep.val_loss if ep.val_loss is not none else '—' }}</td>
+                    <td class="text-info">{{ (ep.val_acc ~ '%') if ep.val_acc is not none else '—' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

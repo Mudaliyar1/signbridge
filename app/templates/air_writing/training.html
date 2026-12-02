@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Air Writing Training Center{% endblock %}
+{% block header_title %}Air Writing &bull; Training Center{% endblock %}
+
+{% block content %}
+{% include "air_writing/_nav.html" %}
+
+{% if not selected_model %}
+<div class="alert alert-info">Create an Air Writing model first.</div>
+{% else %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-header bg-transparent border-secondary border-opacity-25 py-3">
+                <h6 class="m-0 text-white fw-bold"><i class="bi bi-sliders text-warning me-2"></i>CustomAirWritingCNN Configuration</h6>
+            </div>
+            <div class="card-body p-4">
+                <form onsubmit="startAirTraining(event)">
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Eligible Alphabet Classes</label>
+                        <div class="border border-secondary border-opacity-25 rounded p-2 bg-dark" style="max-height: 180px; overflow-y: auto;">
+                            {% for c in classes %}
+                            <div class="form-check d-flex justify-content-between align-items-center py-1 border-bottom border-secondary border-opacity-10">
+                                <div>
+                                    <input class="form-check-input air-train-cls-cb" type="checkbox" value="{{ c.id }}" id="cls_{{ c.id }}"
+                                        {% if c.is_enabled and c.samples_count > 0 %}checked{% endif %}>
+                                    <label class="form-check-label text-white fw-bold ms-1" for="cls_{{ c.id }}">{{ c.label }}</label>
+                                </div>
+                                <span class="badge {{ 'bg-success' if c.samples_count >= 3 else ('bg-warning text-dark' if c.samples_count > 0 else 'bg-secondary') }}">
+                                    {{ c.samples_count }} samples
+                                </span>
+                            </div>
+                            {% else %}
+                            <small class="text-secondary">No alphabet classes added yet.</small>
+                            {% endfor %}
+                        </div>
+                        <small class="text-secondary">Model outputs are dynamically sized to selected classes with valid samples (&ge;2 classes required).</small>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-4">
+                            <label class="form-label text-secondary small">Epochs</label>
+                            <input type="number" id="airTrainEpochs" class="form-control" value="25" min="5" max="100">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label text-secondary small">Batch Size</label>
+                            <input type="number" id="airTrainBatch" class="form-control" value="8" min="2" max="64">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label text-secondary small">Learning Rate</label>
+                            <input type="number" id="airTrainLr" class="form-control" value="0.001" step="0.0005">
+                        </div>
+                    </div>
+
+                    <div class="form-check form-switch mb-3 p-2 bg-dark rounded border border-secondary border-opacity-25">
+                        <input class="form-check-input ms-0 me-2" type="checkbox" id="airIncludeEmnist">
+                        <label class="form-check-label text-light small" for="airIncludeEmnist">
+                            Optional: Supplement with EMNIST Letters (torchvision, not required)
+                        </label>
+                    </div>
+
+                    <button type="submit" id="btnStartAirTrain" class="btn btn-warning text-dark fw-bold w-100">
+                        <i class="bi bi-lightning-charge-fill me-1"></i>Train From Scratch on CPU
+                    </button>
+                </form>
+
+                <div id="airTrainProgress" class="d-none mt-3 p-3 bg-dark rounded border border-warning border-opacity-50">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="spinner-border spinner-border-sm text-warning"></span>
+                        <span class="text-white small fw-semibold">Training CustomAirWritingCNN...</span>
+                    </div>
+                    <div class="progress" style="height: 6px;">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated bg-warning w-100"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-header bg-transparent border-secondary border-opacity-25 py-3 d-flex justify-content-between align-items-center">
+                <h6 class="m-0 text-white fw-bold"><i class="bi bi-terminal text-info me-2"></i>Training Log &amp; Latest Summary</h6>
+                <a href="/admin/air-writing/models/{{ selected_model.id }}/results" class="btn btn-sm btn-outline-info">Full Results &amp; Confusion Matrix</a>
+            </div>
+            <div class="card-body p-4">
+                <pre id="airTrainLogBox" class="bg-black text-info p-3 rounded border border-secondary border-opacity-25 small" style="max-height: 260px; overflow-y: auto;">{% if latest_run and latest_run.logs %}{{ latest_run.logs | join('\n') }}{% else %}No training run executed yet. Collect samples and click Train From Scratch.{% endif %}</pre>
+
+                {% if latest_run %}
+                <div class="row g-2 mt-3 text-center">
+                    <div class="col-3">
+                        <div class="p-2 bg-dark rounded border border-secondary border-opacity-25">
+                            <small class="text-secondary d-block">Version</small>
+                            <strong class="text-white">{{ latest_run.version }}</strong>
+                        </div>
+                    </div>
+                    <div class="col-3">
+                        <div class="p-2 bg-dark rounded border border-secondary border-opacity-25">
+                            <small class="text-secondary d-block">Train Acc</small>
+                            <strong class="text-success">{{ latest_run.final_train_acc }}%</strong>
+                        </div>
+                    </div>
+                    <div class="col-3">
+                        <div class="p-2 bg-dark rounded border border-secondary border-opacity-25">
+                            <small class="text-secondary d-block">Test Acc</small>
+                            <strong class="text-info">{{ (latest_run.test_accuracy ~ '%') if latest_run.test_accuracy is not none else 'N/A' }}</strong>
+                        </div>
+                    </div>
+                    <div class="col-3">
+                        <div class="p-2 bg-dark rounded border border-secondary border-opacity-25">
+                            <small class="text-secondary d-block">Duration</small>
+                            <strong class="text-white">{{ latest_run.duration_seconds }}s</strong>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const AIR_MODEL_ID = "{{ selected_model.id if selected_model else '' }}";
+
+async function startAirTraining(e) {
+    e.preventDefault();
+    const checked = [...document.querySelectorAll('.air-train-cls-cb:checked')].map(cb => cb.value);
+    if (checked.length < 2) {
+        showToast('Select at least 2 alphabet classes to train.', 'error');
+        return;
+    }
+
+    const btn = document.getElementById('btnStartAirTrain');
+    const prog = document.getElementById('airTrainProgress');
+    btn.disabled = true;
+    prog.classList.remove('d-none');
+
+    try {
+        const resp = await fetch(`/api/air-writing/models/${AIR_MODEL_ID}/training/start`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                epochs: parseInt(document.getElementById('airTrainEpochs').value, 10) || 25,
+                batch_size: parseInt(document.getElementById('airTrainBatch').value, 10) || 8,
+                learning_rate: parseFloat(document.getElementById('airTrainLr').value) || 0.001,
+                include_emnist: document.getElementById('airIncludeEmnist').checked,
+                class_ids: checked
+            })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Training failed');
+
+        document.getElementById('airTrainLogBox').textContent = (data.logs || []).join('\n');
+        showToast(`Training completed (${data.version})!`, 'success');
+        setTimeout(() => { window.location.href = `/admin/air-writing/models/${AIR_MODEL_ID}/results`; }, 700);
+    } catch (err) {
+        showToast(err.message, 'error');
+        prog.classList.add('d-none');
+        btn.disabled = false;
+    }
+}
+</script>
+{% endblock %}

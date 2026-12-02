@@ -1,0 +1,77 @@
+<div class="card bg-surface border-secondary border-opacity-25 mb-4">
+    <div class="card-body p-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-1">
+                    <i class="bi bi-pencil-fill text-info fs-5"></i>
+                    <h4 class="fw-bold text-white m-0">Air Writing Recognition &bull; Air-to-Speech</h4>
+                    <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25">INDEPENDENT MODULE</span>
+                </div>
+                <p class="text-secondary small m-0">
+                    Index-finger character tracking, custom alphabet CNN training, and automatic 2-second speech output (isolated from ISL).
+                </p>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                {% if all_air_models %}
+                <select class="form-select form-select-sm bg-dark border-secondary text-white" style="min-width: 240px;"
+                    onchange="switchAirModel(this.value)">
+                    {% for m in all_air_models %}
+                    <option value="{{ m.id }}" {% if selected_model and selected_model.id == m.id %}selected{% endif %}>
+                        {{ m.name }} (v{{ m.version }}) — {{ m.status }}
+                    </option>
+                    {% endfor %}
+                </select>
+                {% endif %}
+                {% if selected_model %}
+                {% set ready = selected_model.readiness.ready %}
+                <span class="badge {{ 'bg-success bg-opacity-25 text-success border border-success' if ready else 'bg-warning bg-opacity-25 text-warning border border-warning' }} border-opacity-50 px-3 py-2">
+                    <i class="bi {{ 'bi-check-circle-fill' if ready else 'bi-exclamation-triangle-fill' }} me-1"></i>
+                    {{ 'MODEL READY (' ~ (selected_model.readiness.supported_classes|length) ~ ' classes)' if ready else 'MODEL NOT TRAINED' }}
+                </span>
+                {% else %}
+                <a href="/admin/air-writing/models" class="btn btn-info btn-sm fw-semibold text-dark">
+                    <i class="bi bi-plus-lg me-1"></i>Create Air Writing Model
+                </a>
+                {% endif %}
+            </div>
+        </div>
+
+        <ul class="nav nav-tabs border-secondary border-opacity-25 mt-4 flex-nowrap overflow-x-auto">
+            {% set mid_q = ('?model_id=' ~ selected_model.id) if selected_model else '' %}
+            {% set tabs = [
+                ('overview', '/admin/air-writing' ~ mid_q, 'bi-compass', 'Overview'),
+                ('models', '/admin/air-writing/models', 'bi-boxes', 'Models'),
+                ('classes', ('/admin/air-writing/models/' ~ selected_model.id ~ '/classes') if selected_model else '/admin/air-writing/classes', 'bi-alphabet-uppercase', 'Alphabet Classes'),
+                ('participants', '/admin/air-writing/participants', 'bi-person-badge', 'Participants'),
+                ('dataset', ('/admin/air-writing/models/' ~ selected_model.id ~ '/dataset') if selected_model else '/admin/air-writing/dataset', 'bi-images', 'Dataset'),
+                ('capture', ('/admin/air-writing/models/' ~ selected_model.id ~ '/capture') if selected_model else '/admin/air-writing/capture', 'bi-pencil-square', 'Capture Studio'),
+                ('training', ('/admin/air-writing/models/' ~ selected_model.id ~ '/training') if selected_model else '/admin/air-writing/training', 'bi-lightning-charge', 'Training Center'),
+                ('results', ('/admin/air-writing/models/' ~ selected_model.id ~ '/results') if selected_model else '/admin/air-writing/results', 'bi-graph-up', 'Training Results'),
+                ('testing', ('/admin/air-writing/models/' ~ selected_model.id ~ '/testing') if selected_model else '/admin/air-writing/testing', 'bi-mic-fill', 'Testing Studio'),
+                ('versions', ('/admin/air-writing/models/' ~ selected_model.id ~ '/versions') if selected_model else '/admin/air-writing/versions', 'bi-layers', 'Model Versions'),
+                ('settings', '/admin/air-writing/settings', 'bi-sliders', 'Settings')
+            ] %}
+            {% for key, href, icon, label in tabs %}
+            <li class="nav-item">
+                <a class="nav-link text-nowrap {% if air_tab == key %}active text-white fw-semibold bg-dark border-secondary border-opacity-25 border-bottom-0{% else %}text-secondary{% endif %}"
+                    href="{{ href }}">
+                    <i class="bi {{ icon }} me-1"></i>{{ label }}
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+<script>
+    function switchAirModel(newModelId) {
+        if (!newModelId) return;
+        const tab = "{{ air_tab }}";
+        const scopedTabs = ['classes', 'dataset', 'capture', 'training', 'results', 'testing', 'versions'];
+        if (scopedTabs.includes(tab)) {
+            window.location.href = `/admin/air-writing/models/${newModelId}/${tab}`;
+        } else {
+            window.location.href = `/admin/air-writing?model_id=${newModelId}`;
+        }
+    }
+</script>

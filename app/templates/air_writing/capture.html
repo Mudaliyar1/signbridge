@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Air Writing Capture Studio{% endblock %}
+{% block header_title %}Air Writing &bull; Capture Studio{% endblock %}
+
+{% block content %}
+{% include "air_writing/_nav.html" %}
+
+{% if not selected_model %}
+<div class="alert alert-info">Create an Air Writing model in <a href="/admin/air-writing/models">Models</a> first.</div>
+{% elif classes|length == 0 %}
+<div class="alert alert-warning">Add at least one Alphabet Class in <a href="/admin/air-writing/models/{{ selected_model.id }}/classes">Alphabet Classes</a> before collecting samples.</div>
+{% else %}
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="card bg-surface border-secondary border-opacity-25 p-3 h-100">
+            <label class="form-label text-secondary small fw-bold">1. Target Alphabet Label (Ground Truth)</label>
+            <select id="captureClassSelect" class="form-select">
+                {% for c in classes %}
+                <option value="{{ c.id }}" {% if preselected_class == c.id %}selected{% endif %}>
+                    {{ c.label }} ({{ c.samples_count }} / {{ c.sample_goal }} collected)
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card bg-surface border-secondary border-opacity-25 p-3 h-100">
+            <label class="form-label text-secondary small fw-bold">2. Participant</label>
+            <select id="captureParticipantSelect" class="form-select">
+                {% for p in participants %}
+                <option value="{{ p.participant_id }}">{{ p.participant_id }} — {{ p.display_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card bg-surface border-secondary border-opacity-25 p-3 h-100">
+            <label class="form-label text-secondary small fw-bold">3. Notes (Optional)</label>
+            <input type="text" id="captureNotesInput" class="form-control" placeholder="e.g. Left hand / clear stroke">
+        </div>
+    </div>
+</div>
+
+<!-- Side-by-Side Live Camera + Drawing Canvas on Desktop, Stacked on Mobile -->
+<div class="row g-4">
+    <div class="col-12 col-lg-6">
+        <div class="card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-header bg-transparent border-secondary border-opacity-25 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h6 class="m-0 text-white fw-bold"><i class="bi bi-webcam-fill text-primary me-2"></i>Live Index Finger Tracker</h6>
+                <div class="d-flex gap-2 align-items-center">
+                    <span id="airHandStatus" class="badge bg-secondary">No Hand Detected</span>
+                    <span id="airCameraStatus" class="badge bg-secondary">Camera Off</span>
+                </div>
+            </div>
+            <div class="card-body p-0 bg-black position-relative d-flex align-items-center justify-content-center" style="aspect-ratio: 4/3; overflow: hidden;">
+                <video id="airVideo" autoplay playsinline muted class="w-100 h-100" style="object-fit: cover;"></video>
+                <canvas id="airOverlayCanvas" class="position-absolute top-0 start-0 w-100 h-100" style="pointer-events: none; z-index: 5;"></canvas>
+                <div id="airCameraErrorOverlay" class="position-absolute text-center p-4 d-none" style="z-index: 20;">
+                    <i class="bi bi-camera-video-off text-danger fs-1 mb-2 d-block"></i>
+                    <p id="airCameraErrorMsg" class="text-secondary small">Camera not started.</p>
+                </div>
+            </div>
+            <div class="card-footer bg-surface border-secondary border-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <button id="btnStartCamera" class="btn btn-primary btn-sm" onclick="AirWritingApp.startCamera()">
+                        <i class="bi bi-play-fill me-1"></i>Start Camera
+                    </button>
+                    <button id="btnStopCamera" class="btn btn-outline-danger btn-sm d-none" onclick="AirWritingApp.stopCamera(true)">
+                        <i class="bi bi-stop-fill me-1"></i>Stop
+                    </button>
+                    <select id="airCameraSelect" class="form-select form-select-sm" style="max-width: 170px;" onchange="AirWritingApp.switchCamera(this.value)"></select>
+                </div>
+                <div class="d-flex align-items-center gap-3">
+                    <div class="form-check form-switch m-0">
+                        <input class="form-check-input" type="checkbox" id="airMirrorToggle" {% if air_settings.selfie_mirror %}checked{% endif %}>
+                        <label class="form-check-label small text-secondary" for="airMirrorToggle">Mirror</label>
+                    </div>
+                    <small id="airTipCoords" class="text-info font-monospace">Index Tip: --</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="card bg-surface border-secondary border-opacity-25 h-100">
+            <div class="card-header bg-transparent border-secondary border-opacity-25 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h6 class="m-0 text-white fw-bold"><i class="bi bi-brush-fill text-info me-2"></i>Air Writing Canvas (or Mouse Draw)</h6>
+                <div class="d-flex align-items-center gap-2">
+                    <span id="airStrokeCountBadge" class="badge bg-dark border border-secondary text-light">Strokes: 0</span>
+                    <span id="airModeBadge" class="badge bg-secondary fs-6 px-3 py-1">WAITING FOR HAND</span>
+                </div>
+            </div>
+            <div class="card-body p-3 d-flex flex-column align-items-center justify-content-center bg-black">
+                <div class="position-relative border border-secondary border-opacity-50 rounded-3 overflow-hidden" style="width: 100%; max-width: 420px; aspect-ratio: 1/1;">
+                    <canvas id="airDrawCanvas" width="480" height="480" class="w-100 h-100 d-block"></canvas>
+                    <canvas id="airCursorCanvas" width="480" height="480" class="position-absolute top-0 start-0 w-100 h-100" style="touch-action: none; cursor: crosshair;"></canvas>
+                </div>
+                <div class="small text-secondary mt-2 text-center">
+                    <span class="badge bg-success me-1">DRAWING</span> Index finger only &bull;
+                    <span class="badge bg-warning text-dark mx-1">PEN LIFTED</span> Index + Middle fingers (multi-stroke!) &bull;
+                    Or draw directly with mouse/touch
+                </div>
+            </div>
+            <div class="card-footer bg-surface border-secondary border-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <label class="small text-secondary m-0">Thickness</label>
+                    <input type="range" id="airThicknessSlider" min="4" max="24" value="{{ air_settings.stroke_thickness }}" class="form-range" style="width: 90px;">
+                    <span id="airThicknessVal" class="small text-light">{{ air_settings.stroke_thickness }}px</span>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-outline-warning btn-sm" onclick="AirWritingApp.undoStroke()">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>Undo Stroke
+                    </button>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="AirWritingApp.clearCharacter()">
+                        <i class="bi bi-eraser me-1"></i>Retake / Clear
+                    </button>
+                    <button class="btn btn-outline-info btn-sm" onclick="AirWritingApp.previewCapture()">
+                        <i class="bi bi-eye me-1"></i>Preview 64x64
+                    </button>
+                    <button id="btnSaveAirSample" class="btn btn-success btn-sm fw-semibold" onclick="AirWritingApp.saveCapture()">
+                        <i class="bi bi-cloud-check-fill me-1"></i>Save Sample
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Collection Progress & Preprocessed Preview -->
+<div class="row g-4 mt-2">
+    <div class="col-md-4">
+        <div class="card bg-surface border-secondary border-opacity-25 p-3 text-center">
+            <h6 class="text-secondary small text-uppercase fw-bold mb-2">Exact 64x64 CNN Input Preview</h6>
+            <img id="airPreprocessPreview" alt="Preprocessed 64x64" class="mx-auto d-none border border-info rounded" style="width: 110px; height: 110px; image-rendering: pixelated;">
+            <p class="text-secondary small m-0 mt-2">Centered, aspect-ratio preserved white-on-black tensor.</p>
+        </div>
+    </div>
+    <div class="col-md-8">
+        <div class="card bg-surface border-secondary border-opacity-25 p-3">
+            <h6 class="text-white fw-bold mb-2"><i class="bi bi-bar-chart-fill text-info me-2"></i>Collection Progress</h6>
+            <div id="airCollectionProgress" class="d-flex flex-wrap gap-2">
+                {% for c in classes %}
+                <span class="badge bg-dark border border-secondary text-light p-2">
+                    {{ c.label }}: <strong class="text-info">{{ c.samples_count }}</strong>/{{ c.sample_goal }}
+                </span>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/vendor/mediapipe/hands.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js';"></script>
+<script src="/static/js/air_writing.js"></script>
+<script>
+const CAPTURE_MODEL_ID = "{{ selected_model.id if selected_model else '' }}";
+
+window.refreshAirClassCounts = async function () {
+    if (!CAPTURE_MODEL_ID) return;
+    const resp = await fetch(`/api/air-writing/models/${CAPTURE_MODEL_ID}/classes`);
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const prog = document.getElementById('airCollectionProgress');
+    const sel = document.getElementById('captureClassSelect');
+    const prevVal = sel ? sel.value : '';
+    if (prog && data.classes) {
+        prog.innerHTML = data.classes.map(c =>
+            `<span class="badge bg-dark border border-secondary text-light p-2">${c.label}: <strong class="text-info">${c.samples_count}</strong>/${c.sample_goal}</span>`
+        ).join('');
+    }
+    if (sel && data.classes) {
+        sel.innerHTML = data.classes.map(c =>
+            `<option value="${c.id}" ${c.id === prevVal ? 'selected' : ''}>${c.label} (${c.samples_count} / ${c.sample_goal} collected)</option>`
+        ).join('');
+    }
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (CAPTURE_MODEL_ID) {
+        AirWritingApp.init({
+            mode: 'capture',
+            modelId: CAPTURE_MODEL_ID,
+            settings: {
+                strokeThickness: {{ air_settings.stroke_thickness | default(12) }},
+                selfieMirror: {{ 'true' if air_settings.selfie_mirror else 'false' }}
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

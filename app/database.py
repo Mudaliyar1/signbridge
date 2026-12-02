@@ -125,7 +125,18 @@ class Database:
             # 8. ml_experiments
             await cls.db.ml_experiments.create_index([("model_id", ASCENDING), ("created_at", DESCENDING)])
             await cls.db.ml_experiments.create_index([("algorithm", ASCENDING)])
-            
+
+            # 9-15. Isolated Air Writing Recognition collections
+            await cls.db.air_models.create_index([("name", ASCENDING)])
+            await cls.db.air_models.create_index([("status", ASCENDING)])
+            await cls.db.air_classes.create_index([("model_id", ASCENDING), ("label", ASCENDING)])
+            await cls.db.air_samples.create_index([("model_id", ASCENDING), ("class_id", ASCENDING)])
+            await cls.db.air_samples.create_index([("participant_id", ASCENDING)])
+            await cls.db.air_samples.create_index([("created_at", DESCENDING)])
+            await cls.db.air_training_runs.create_index([("model_id", ASCENDING), ("created_at", DESCENDING)])
+            await cls.db.air_model_versions.create_index([("model_id", ASCENDING), ("version", ASCENDING)])
+            await cls.db.air_testing_results.create_index([("model_id", ASCENDING), ("created_at", DESCENDING)])
+
             logger.info("MongoDB Atlas collections and indexes initialized successfully.")
         except Exception as e:
             logger.error(f"Error creating indexes on MongoDB Atlas: {e}")
@@ -159,3 +170,32 @@ def testing_results_col():
 
 def experiments_col():
     return get_db().ml_experiments
+
+
+# Isolated Air Writing Recognition collections
+def air_models_col():
+    return get_db().air_models
+
+
+def air_classes_col():
+    return get_db().air_classes
+
+
+def air_samples_col():
+    return get_db().air_samples
+
+
+def air_training_runs_col():
+    return get_db().air_training_runs
+
+
+def air_model_versions_col():
+    return get_db().air_model_versions
+
+
+def air_testing_results_col():
+    return get_db().air_testing_results
+
+
+def air_settings_col():
+    return get_db().air_settings

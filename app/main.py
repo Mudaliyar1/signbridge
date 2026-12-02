@@ -10,6 +10,7 @@ from app.storage.local import StorageService
 
 # Routers
 from app.routes import admin_views, api_models, api_classes, api_participants, api_samples, api_storage, api_testing, api_training, api_ml_analysis
+from app.routes import admin_air_writing, api_air_writing
 
 # Setup logging
 logging.basicConfig(
@@ -97,3 +98,5 @@ app.include_router(api_storage.router)
 app.include_router(api_testing.router)
 app.include_router(api_training.router)
 app.include_router(api_ml_analysis.router)
+app.include_router(api_air_writing.router)
+app.include_router(admin_air_writing.router)

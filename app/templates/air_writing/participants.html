@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Participants - Air Writing{% endblock %}
+{% block header_title %}Air Writing &bull; Participants{% endblock %}
+
+{% block content %}
+{% include "air_writing/_nav.html" %}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h5 class="text-white fw-bold m-0">Air Writing Contributors</h5>
+        <small class="text-secondary">Shares consented participant identities while strictly isolating Air Writing samples from ISL gesture datasets.</small>
+    </div>
+    <a href="/admin/participants" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-people me-1"></i>Open Full Participant Directory
+    </a>
+</div>
+
+<div class="card bg-surface border-secondary border-opacity-25">
+    <div class="table-responsive">
+        <table class="table table-dark table-hover align-middle m-0">
+            <thead class="text-secondary small text-uppercase">
+                <tr>
+                    <th class="ps-4">Participant ID</th>
+                    <th>Display Name</th>
+                    <th>Consent</th>
+                    <th>Air Writing Samples</th>
+                    <th>Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in participants %}
+                <tr>
+                    <td class="ps-4 fw-bold text-white">{{ p.participant_id }}</td>
+                    <td class="text-light">{{ p.display_name }}</td>
+                    <td><span class="badge {{ 'bg-success' if p.consent_status == 'GRANTED' else 'bg-warning text-dark' }}">{{ p.consent_status }}</span></td>
+                    <td class="fw-bold text-info">{{ p.air_samples_count }}</td>
+                    <td class="text-secondary small">{{ p.notes or "—" }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="text-center py-4 text-secondary">No participants registered yet. Register one in Participants.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

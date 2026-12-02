@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Air Writing Settings{% endblock %}
+{% block header_title %}Air Writing &bull; Settings{% endblock %}
+
+{% block content %}
+{% include "air_writing/_nav.html" %}
+
+<div class="card bg-surface border-secondary border-opacity-25" style="max-width: 720px;">
+    <div class="card-header bg-transparent border-secondary border-opacity-25 py-3">
+        <h6 class="m-0 text-white fw-bold"><i class="bi bi-sliders text-info me-2"></i>Default Air Writing &amp; Speech Settings</h6>
+    </div>
+    <form class="card-body p-4" onsubmit="saveAirSettings(event)">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label text-secondary small">Speech Inactivity Delay (seconds)</label>
+                <input type="number" id="setDelay" class="form-control" step="0.5" min="0.5" max="10" value="{{ air_settings.speech_delay_seconds }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label text-secondary small">Open Palm Confirm Hold (ms)</label>
+                <input type="number" id="setPalmMs" class="form-control" step="50" min="200" max="2000" value="{{ air_settings.open_palm_confirm_ms }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label text-secondary small">Confidence Threshold (0.10 – 0.95)</label>
+                <input type="number" id="setConf" class="form-control" step="0.05" min="0.1" max="0.95" value="{{ air_settings.confidence_threshold }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label text-secondary small">Default Pen Thickness (px)</label>
+                <input type="number" id="setThick" class="form-control" min="4" max="28" value="{{ air_settings.stroke_thickness }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label text-secondary small">Speech Rate</label>
+                <input type="number" id="setRate" class="form-control" step="0.1" min="0.5" max="2.0" value="{{ air_settings.speech_rate }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label text-secondary small">Speech Volume (0.0 – 1.0)</label>
+                <input type="number" id="setVol" class="form-control" step="0.1" min="0.0" max="1.0" value="{{ air_settings.speech_volume }}">
+            </div>
+            <div class="col-12 d-flex flex-wrap gap-4 pt-2">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="setAutoSpeak" {% if air_settings.auto_speak_enabled %}checked{% endif %}>
+                    <label class="form-check-label text-light small" for="setAutoSpeak">Auto-Speak After Inactivity</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="setAutoConfirm" {% if air_settings.auto_confirm_after_idle %}checked{% endif %}>
+                    <label class="form-check-label text-light small" for="setAutoConfirm">Auto-Finalize Pending Character on Stop</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="setMirror" {% if air_settings.selfie_mirror %}checked{% endif %}>
+                    <label class="form-check-label text-light small" for="setMirror">Selfie Mirror Correction</label>
+                </div>
+            </div>
+        </div>
+        <div class="mt-4">
+            <button type="submit" class="btn btn-info text-dark fw-semibold">Save Settings</button>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function saveAirSettings(e) {
+    e.preventDefault();
+    const resp = await fetch('/api/air-writing/settings', {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            speech_delay_seconds: parseFloat(document.getElementById('setDelay').value) || 2.0,
+            open_palm_confirm_ms: parseInt(document.getElementById('setPalmMs').value, 10) || 500,
+            confidence_threshold: parseFloat(document.getElementById('setConf').value) || 0.45,
+            stroke_thickness: parseInt(document.getElementById('setThick').value, 10) || 12,
+            speech_rate: parseFloat(document.getElementById('setRate').value) || 1.0,
+            speech_volume: parseFloat(document.getElementById('setVol').value) || 1.0,
+            auto_speak_enabled: document.getElementById('setAutoSpeak').checked,
+            auto_confirm_after_idle: document.getElementById('setAutoConfirm').checked,
+            selfie_mirror: document.getElementById('setMirror').checked
+        })
+    });
+    if (resp.ok) showToast('Air Writing settings saved!', 'success');
+    else showToast('Failed to save settings', 'error');
+}
+</script>
+{% endblock %}

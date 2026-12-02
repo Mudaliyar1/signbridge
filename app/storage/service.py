@@ -38,6 +38,53 @@ class StorageServiceManager:
         return cloud_meta
 
     @classmethod
+    def process_and_upload_air_image(
+        cls,
+        image_bytes: bytes,
+        model_id: str,
+        class_id: str,
+        sample_id: str,
+    ) -> dict[str, Any]:
+        """
+        Stores rendered Air Writing character image in Cloudinary under the isolated
+        air-writing folder and caches locally for fast offline training.
+        """
+        width, height, fmt = validate_and_inspect_image(image_bytes)
+        from app.config import settings
+
+        local_dir = settings.AIR_WRITING_DIR / "samples" / model_id / class_id
+        local_dir.mkdir(parents=True, exist_ok=True)
+        local_rel = f"air_writing/samples/{model_id}/{class_id}/{sample_id}.png"
+        local_file = settings.STORAGE_DIR / local_rel
+        local_file.write_bytes(image_bytes)
+
+        cloud_meta = None
+        provider = "local"
+        try:
+            folder = CloudinaryStorage.get_air_writing_folder_path(model_id, class_id)
+            cloud_meta = CloudinaryStorage.upload_image(
+                file_input=image_bytes,
+                model_id=model_id,
+                class_id=class_id,
+                public_id_suffix=sample_id,
+                folder_override=folder,
+            )
+            cloud_meta["width"] = cloud_meta.get("width") or width
+            cloud_meta["height"] = cloud_meta.get("height") or height
+            provider = "cloudinary"
+        except Exception as e:
+            logger.warning(f"Air Writing Cloudinary upload skipped/failed, using local storage: {e}")
+            cloud_meta = None
+
+        return {
+            "cloudinary": cloud_meta,
+            "storage_provider": provider,
+            "storage_path": local_rel,
+            "width": width,
+            "height": height,
+        }
+
+    @classmethod
     def process_and_upload_video(
         cls,
         video_bytes: bytes,

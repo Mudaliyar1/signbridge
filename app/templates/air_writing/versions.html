@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Air Writing Model Versions{% endblock %}
+{% block header_title %}Air Writing &bull; Model Versions{% endblock %}
+
+{% block content %}
+{% include "air_writing/_nav.html" %}
+
+{% if not selected_model %}
+<div class="alert alert-info">Create an Air Writing model first.</div>
+{% elif versions|length == 0 %}
+<div class="card bg-surface border-secondary border-opacity-25 p-5 text-center">
+    <h5 class="text-white fw-bold">No Saved Model Versions</h5>
+    <p class="text-secondary small mb-3">Train your Air Writing model in Training Center to create versioned checkpoints.</p>
+    <div><a href="/admin/air-writing/models/{{ selected_model.id }}/training" class="btn btn-warning text-dark fw-semibold">Go to Training Center</a></div>
+</div>
+{% else %}
+<div class="card bg-surface border-secondary border-opacity-25">
+    <div class="table-responsive">
+        <table class="table table-dark table-hover align-middle m-0">
+            <thead class="text-secondary small text-uppercase">
+                <tr>
+                    <th class="ps-4">Version</th>
+                    <th>Classes</th>
+                    <th>Train Samples</th>
+                    <th>Val Accuracy</th>
+                    <th>Test Accuracy</th>
+                    <th>F1 Macro</th>
+                    <th>Source</th>
+                    <th class="text-end pe-4">Status / Activate</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for v in versions %}
+                <tr>
+                    <td class="ps-4 fw-bold text-white">{{ v.version }}</td>
+                    <td>
+                        {% for c in v.supported_classes %}
+                        <span class="badge bg-dark border border-secondary text-light">{{ c }}</span>
+                        {% endfor %}
+                    </td>
+                    <td>{{ v.train_samples_count }}</td>
+                    <td class="text-info">{{ (v.val_accuracy ~ '%') if v.val_accuracy is not none else 'N/A' }}</td>
+                    <td class="text-success">{{ (v.test_accuracy ~ '%') if v.test_accuracy is not none else 'N/A' }}</td>
+                    <td>{{ (v.f1_macro ~ '%') if v.f1_macro is not none else 'N/A' }}</td>
+                    <td class="small text-secondary">{{ v.dataset_source }}</td>
+                    <td class="text-end pe-4">
+                        {% if v.is_active_version %}
+                        <span class="badge bg-success">ACTIVE VERSION</span>
+                        {% else %}
+                        <button class="btn btn-sm btn-outline-info" onclick="activateAirVer('{{ v.version }}')">Activate</button>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const AIR_MODEL_ID = "{{ selected_model.id if selected_model else '' }}";
+async function activateAirVer(ver) {
+    const resp = await fetch(`/api/air-writing/models/${AIR_MODEL_ID}/versions/${ver}/activate`, { method: 'POST' });
+    const data = await resp.json();
+    if (!resp.ok) { showToast(data.detail || 'Activation failed', 'error'); return; }
+    showToast(data.message, 'success');
+    setTimeout(() => window.location.reload(), 400);
+}
+</script>
+{% endblock %}
